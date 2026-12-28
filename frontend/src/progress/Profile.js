@@ -1,0 +1,125 @@
+// Postup hráče: kredity, zkušenosti a úrovně tanků, vlastněné tanky a vylepšení.
+//
+// Zkušenosti se neutrácejí – zvedají úroveň tanku a ta odemyká vylepšení a další tanky.
+// Odemčené věci se kupují za kredity.
+import { TANKS, getTank } from '../tank/TankRegistry.js';
+import { UPGRADES, MAX_STEP, applyUpgrades } from './upgrades.js';
+import { MEDALS, MEDAL_CREDITS, freshMissions, cleanMissions, countMissions, earnedMedals } from './missions.js';
+import { CAMOS, getCamo } from './camos.js';
+import { exportBackup, importBackup } from './backup.js';
+
+const KEY = 'tankbattle.profile.v1'; // původní název hry; neměnit, jinak hráči přijdou o uložená data
+const LEVEL_XP = [0, 600, 1800, 3600, 6200];
+const TIER_XP = [0, 1, 1.6, 2.4, 3.2], TIER_COST = [0, 1, 2, 3.6, 5.5];
+export const MAX_LEVEL = LEVEL_XP.length;
+/** Úroveň tanku potřebná pro 1., 2. a 3. stupeň vylepšení */
+export const STEP_LEVEL = [2, 3, 5];
+const STEP_COST = [1500, 3500, 7000];
+/** Od této úrovně jde koupit následující tank ve větvi */
+export const NEXT_TANK_LEVEL = 4;
+export const DIFF_BONUS = { recruit: 1, veteran: 1.3, elite: 1.6 };
+
+/** Zrušené tanky: komu je hra odebrala, dostane zpět cenu tanku i vylepšení. */
+const REMOVED = { igelkott: [0, 1], alg: [15000, 2], vessla: [13000, 2], pil: [15500, 2], jarv: [48000, 3], aska: [51000, 3] };
+
+const fresh = () => ({ credits: 3000, gold: 0, camos: [], medals: {}, trained: false, missions: freshMissions(), tanks: Object.fromEntries(TANKS.filter((t) => !t.parent && !t.premium).map((t) => [t.id, { xp: 0, up: {} }])) });
+
+export class Profile {
+  constructor(storage) { this.storage = storage; this.data = this.#load(); if (this.data.refunded) { delete this.data.refunded; this.save(); } }
+  #load() {
+    try { return this.#clean(JSON.parse(this.storage?.getItem(KEY) || 'null')); } catch { return fresh(); /* poškozený nebo nedostupný záznam: začínáme znovu */ }
+  }
+  /** Z uložených dat převezme jen to, co dává smysl. */
+  #clean(d) {
+    const base = fresh(); if (!d) return base;
+    {
+      if (Number.isFinite(d.credits)) base.credits = Math.max(0, d.credits);
+      if (Number.isFinite(d.gold)) base.gold = Math.max(0, Math.floor(d.gold));
+      if (Array.isArray(d.camos)) base.camos = CAMOS.filter((c) => d.camos.includes(c.id)).map((c) => c.id);
+      for (const m of MEDALS) { const n = d.medals?.[m.id] | 0; if (n > 0) base.medals[m.id] = n; }
+      base.missions = cleanMissions(d.missions); base.trained = d.trained === true;
+      for (const t of TANKS) { const s = d.tanks?.[t.id]; if (s) base.tanks[t.id] = { xp: Math.max(0, +s.xp || 0), up: Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, Math.min(MAX_STEP, Math.max(0, s.up?.[k] | 0))])), ...(base.camos.includes(s.camo) ? { camo: s.camo } : {}) }; }
+      for (const [id, [price, tier]] of Object.entries(REMOVED)) {
+        const s = d.tanks?.[id]; if (!s) continue;
+        base.credits += price; for (const k of Object.keys(UPGRADES)) for (let i = 0; i < Math.min(MAX_STEP, s.up?.[k] | 0); i++) base.credits += Math.round(STEP_COST[i] * TIER_COST[tier]);
+        base.refunded = true;
+      }
+    }
+    return base;
+  }
+  save() { try { this.storage?.setItem(KEY, JSON.stringify(this.data)); } catch { /* úložiště nemusí být dostupné */ } }
+  /** Začne od začátku. Zlaťáky a tanky za ně koupené zůstávají, jsou zaplacené. */
+  reset() {
+    const old = this.data, d = fresh(); d.gold = old.gold;
+    for (const t of TANKS) if (t.premium && old.tanks[t.id]) d.tanks[t.id] = { xp: 0, up: {} };
+    this.data = d; this.save();
+  }
+  backup() { return exportBackup(this.data); }
+  /** Nahraje zálohu; vrací false, když text není platný. */
+  restore(text) { const d = importBackup(text); if (!d) return false; this.data = this.#clean(d); delete this.data.refunded; this.save(); return true; }
+
+  /** Výcvik se odměňuje jen poprvé. */
+  finishTraining(credits) { const first = !this.data.trained; this.data.trained = true; if (first) this.data.credits += credits; this.save(); return first ? credits : 0; }
+
+  get gold() { return this.data.gold; }
+  addGold(n) { this.data.gold += n; this.save(); }
+  medal(id) { return this.data.medals[id] | 0; }
+  ownsCamo(id) { return this.data.camos.includes(id); }
+  camo(tank) { return getCamo(this.data.tanks[tank]?.camo); }
+  /** Koupí kamufláž, pokud chybí, a nasadí ji. id null = původní nátěr */
+  setCamo(tank, id) {
+    if (!this.owns(tank)) return false; const c = getCamo(id);
+    if (c && !this.ownsCamo(id)) { if (this.credits < c.credits) return false; this.data.credits -= c.credits; this.data.camos.push(id); }
+    if (c) this.data.tanks[tank].camo = id; else delete this.data.tanks[tank].camo;
+    this.save(); return true;
+  }
+
+  get credits() { return this.data.credits; }
+  owns(id) { return !!this.data.tanks[id]; }
+  owned() { return TANKS.filter((t) => this.owns(t.id)); }
+  xp(id) { return this.data.tanks[id]?.xp ?? 0; }
+  step(id, k) { return this.data.tanks[id]?.up[k] | 0; }
+  xpFor(id, level) { return Math.round(LEVEL_XP[level - 1] * TIER_XP[getTank(id).tier]); }
+  level(id) { const x = this.xp(id); let l = 1; while (l < MAX_LEVEL && x >= this.xpFor(id, l + 1)) l++; return l; }
+  /** Postup k další úrovni: { level, have, need, k } */
+  progress(id) {
+    const level = this.level(id); if (level === MAX_LEVEL) return { level, have: 0, need: 0, k: 1 };
+    const a = this.xpFor(id, level), b = this.xpFor(id, level + 1), have = this.xp(id) - a; return { level, have, need: b - a, k: have / (b - a) };
+  }
+  config(id) { return applyUpgrades(getTank(id), this.data.tanks[id]?.up); }
+
+  /** owned | buyable | poor | locked */
+  tankState(id) {
+    if (this.owns(id)) return 'owned';
+    const t = getTank(id);
+    if (t.premium) return this.gold >= t.gold ? 'buyable' : 'poor';
+    // `alt` je druhá cesta k témuž tanku
+    if (![t.parent, t.alt].some((p) => p && this.owns(p) && this.level(p) >= NEXT_TANK_LEVEL)) return 'locked';
+    return this.credits >= t.price ? 'buyable' : 'poor';
+  }
+  buyTank(id) {
+    if (this.tankState(id) !== 'buyable') return false;
+    const t = getTank(id); if (t.premium) this.data.gold -= t.gold; else this.data.credits -= t.price; this.data.tanks[id] = { xp: 0, up: {} }; this.save(); return true;
+  }
+  /** { state: max | locked | poor | buyable, step, cost, level } */
+  upgradeState(id, k) {
+    const step = this.step(id, k); if (step >= MAX_STEP) return { state: 'max', step };
+    const cost = Math.round(STEP_COST[step] * TIER_COST[getTank(id).tier]), level = STEP_LEVEL[step];
+    return { step, cost, level, state: !this.owns(id) || this.level(id) < level ? 'locked' : this.credits < cost ? 'poor' : 'buyable' };
+  }
+  buyUpgrade(id, k) {
+    const s = this.upgradeState(id, k); if (s.state !== 'buyable') return false;
+    this.data.credits -= s.cost; this.data.tanks[id].up[k] = s.step + 1; this.save(); return true;
+  }
+  /** Připíše odměnu za bitvu a vrátí její rozpis. */
+  reward(id, { stats, state, difficulty, reason = null, hp = 0 }) {
+    const k = (state === 'won' ? 1.5 : 1) * (DIFF_BONUS[difficulty] ?? 1), before = this.level(id);
+    const xp = Math.round((60 + stats.damage * 0.25 + stats.kills * 110 + (stats.capture || 0) * 2) * k), credits = Math.round((250 + stats.damage * 1.6 + stats.kills * 320 + (stats.capture || 0) * 7) * k * (getTank(id).creditBonus || 1) * (getTank(id).type === 'spg' ? 1.6 : 1) / 10) * 10;
+    const battle = { stats, state, reason, hp, tank: id }, missions = countMissions(this.data.missions, battle), medals = earnedMedals(battle);
+    for (const m of medals) this.data.medals[m.id] = this.medal(m.id) + 1;
+    const bonus = missions.reduce((a, m) => a + m.credits, 0) + medals.length * MEDAL_CREDITS;
+    if (this.owns(id)) this.data.tanks[id].xp += xp;
+    this.data.credits += credits + bonus; this.save();
+    return { xp, credits, bonus, missions, medals, before, after: this.level(id) };
+  }
+}

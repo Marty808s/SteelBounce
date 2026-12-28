@@ -1,0 +1,199 @@
+// Nabídky: hlavní menu, výběr tanku a mapy, příprava bitvy, nastavení, pauza, výsledek.
+import { tr, tankDesc, inline, locale, lang, LANGS } from '../i18n.js';
+import licence from '../assets/licence.txt?raw';
+import logo from '../assets/logo/steel-bounce.svg';
+import { TREE, PREMIUM, NATIONS, getTank } from '../tank/TankRegistry.js';
+import { TYPES, TYPE_ORDER } from '../tank/configs/define.js';
+import { UPGRADES, MAX_STEP, applyUpgrades } from '../progress/upgrades.js';
+import { MAX_LEVEL, NEXT_TANK_LEVEL, DIFF_BONUS } from '../progress/Profile.js';
+import { MEDALS, MEDAL_CREDITS, getMission } from '../progress/missions.js';
+import { CAMOS } from '../progress/camos.js';
+import { PACKS, TEST_MODE, TEST_GOLD, canCheckout } from '../progress/shop.js';
+import { CONDITIONS } from '../environment/conditions.js';
+import { TRAINING_CREDITS } from '../game/Training.js';
+import { MAPS, getMap } from '../environment/maps/index.js';
+import { DIFFICULTY } from '../ai/AIController.js';
+import { TYPE_ICON } from './typeIcons.js';
+import { QUALITY } from '../utils/quality.js';
+
+const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+const kmh = (v) => Math.round(v * 3.6);
+const num = (n) => Math.round(n).toLocaleString(locale());
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+const FLAG = {
+  cs: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><path fill="#fff" d="M0 0h30v10H0z"/><path fill="#d7141a" d="M0 10h30v10H0z"/><path fill="#11457e" d="M0 0l15 10L0 20z"/></svg>',
+  de: '<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path d="M0 0h30v6H0z"/><path fill="#d00" d="M0 6h30v6H0z"/><path fill="#ffce00" d="M0 12h30v6H0z"/></svg>',
+  su: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><path fill="#c8201c" d="M0 0h30v20H0z"/><path fill="none" stroke="#ffd400" stroke-width="1.1" d="M7 2.6l1.2 3h3.1L8.8 7.5l1 3L7 8.7l-2.8 1.8 1-3-2.5-1.9h3.1z"/></svg>',
+  us: `<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path fill="#fff" d="M0 0h30v18H0z"/><path fill="#b22234" d="${[0, 1, 2, 3, 4, 5, 6].map((i) => `M0 ${(i * 36 / 13).toFixed(2)}h30v1.38H0z`).join('')}"/><path fill="#3c3b6e" d="M0 0h12.5v9.7H0z"/><path fill="#fff" d="${[0, 1, 2, 3].map((y) => [0, 1, 2, 3, 4].map((x) => `M${1.2 + x * 2.3} ${1.2 + y * 2.2}h.9v.9h-.9z`).join('')).join('')}"/></svg>`,
+  gb: '<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path fill="#012169" d="M0 0h30v18H0z"/><path stroke="#fff" stroke-width="3.6" d="M0 0l30 18M30 0L0 18"/><path stroke="#c8102e" stroke-width="1.5" d="M0 0l30 18M30 0L0 18"/><path stroke="#fff" stroke-width="6" d="M15 0v18M0 9h30"/><path stroke="#c8102e" stroke-width="3.4" d="M15 0v18M0 9h30"/></svg>',
+};
+
+const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#d9a520"/><circle cx="12" cy="12" r="8" fill="#f6cf57" stroke="#a87812" stroke-width="1.2"/><path fill="#a87812" d="M12 6.6l1.6 3.5 3.8.4-2.8 2.6.8 3.7-3.4-1.9-3.4 1.9.8-3.7-2.8-2.6 3.8-.4z"/></svg>';
+const GLYPH = { bounce: 'M4 7l8 9 8-10M20 6h-4.5M20 6v4.5', hunter: 'M12 4v5M12 15v5M4 12h5M15 12h5M12 11.5v1', crusher: 'M6 6l12 12M18 6L6 18', sniper: 'M12 12m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M12 11.5v1', david: 'M12 19V5M6 11l6-6 6 6', conqueror: 'M7 20V4l11 4-11 4.5', untouched: 'M12 4l7 2.5V12c0 4-3 6.5-7 8-4-1.5-7-4-7-8V6.5z', brink: 'M4 13h4l2-6 4 11 2-5h4', mechanic: 'M7 17l6-6M13 11a3.8 3.8 0 0 1 5-5l-2.5 2.5 1 1 2.5-2.5a3.8 3.8 0 0 1-5 5', demolition: 'M5 20V10l4 2-1-5 4 3 3-6 4 7v9z' };
+const medalIcon = (m) => `<svg class="medal" viewBox="0 0 60 84" aria-hidden="true"><path fill="${m.color}" d="M14 0h32v24L30 34 14 24z"/><path fill="#fff" opacity=".35" d="M26 0h8v31.5L30 34l-4-2.5z"/><circle cx="30" cy="56" r="25" fill="#8a6a22"/><circle cx="30" cy="56" r="22.5" fill="#e8c25c"/><circle cx="30" cy="56" r="17.5" fill="${m.color}"/><g transform="translate(16.8 42.8) scale(1.1)" fill="none" stroke="#fff6dc" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="${GLYPH[m.id]}"/></g></svg>`;
+const MODES = { base: ['Základna', 'Obsaďte kruh uprostřed bojiště, nebo zničte všechny protivníky. Základna se otevře po 40 sekundách.'], destroy: ['Zničení', 'Vyhrává ten, kdo zničí všechny soupeře. Bez základny.'] };
+
+export class Menu {
+  /** api: { settings, change(key, value), sound(kind), start(), resume(), restart(), quit(), mapCanvas(id) } */
+  constructor(root, api) { this.root = root; this.api = api; this.stack = []; addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.current && ['tanks', 'research', 'battle', 'settings', 'about', 'shop', 'missions', 'backup', 'online'].includes(this.current)) { e.stopPropagation(); this.back(); } if (e.code === 'Escape' && this.current === 'lobby') { e.stopPropagation(); this.api.cancelOnline(); } }); }
+  hide() { this.root.innerHTML = ''; this.current = null; this.stack = []; this.root.className = ''; }
+  open(name, data) { if (this.current && this.current !== name) this.stack.push(this.current); this.#render(name, data); }
+  root_(name, data) { this.stack = []; this.current = null; this.#render(name, data); }
+  back() { this.api.sound('ok'); this.#render(this.stack.pop() || 'main'); }
+  #render(name, data) {
+    this.current = name; this.root.className = `screen s-${name}`; this.root.innerHTML = ''; const n = this[name](data); this.root.append(n);
+    n.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { this.api.sound('ok'); this.open(b.dataset.go); })); n.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => { this.api.sound(b.dataset.do === 'start' ? 'start' : 'ok'); this.api[b.dataset.do](); })); n.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => this.back())); n.querySelector('[data-cancel]')?.addEventListener('click', () => { this.api.sound('ok'); this.api.cancelOnline(); }); n.querySelectorAll('button').forEach((b) => b.addEventListener('mouseenter', () => this.api.sound('hover'))); this.api.onScreen?.(name);
+  }
+  #set(k, v, again) { this.api.sound('ok'); this.api.change(k, v); if (again) { const st = this.stack; this.#render(this.current); this.stack = st; } }
+
+  /** Stav účtu, viditelný ve všech nabídkách */
+  #money() { const P = this.api.profile; return `<div class="money"><b>${num(P.credits)}</b><span>${tr('kreditů')}</span><button class="gold" data-go="shop" title="${tr('Obchod')}">${COIN}<b>${num(P.gold)}</b><span>${tr('zlaťáků')}</span></button></div>`; }
+  #level(id) {
+    const p = this.api.profile.progress(id);
+    return `<div class="lvl"><b>${tr('Úroveň {n}', { n: p.level })}</b><i style="--v:${p.k}"></i><span>${p.level === MAX_LEVEL ? tr('nejvyšší') : tr('{a} / {b} zkušeností', { a: num(p.have), b: num(p.need) })}</span></div>`;
+  }
+  /** Proč tank ještě nejde koupit */
+  #lockText(id) { const t = getTank(id), P = this.api.profile, a = getTank(!P.owns(t.parent) && t.alt && P.owns(t.alt) ? t.alt : t.parent); return P.owns(a.id) ? tr('Potřebuje {t} na úrovni {n}, teď má {m}', { t: a.name, n: NEXT_TANK_LEVEL, m: P.level(a.id) }) : tr('Nejdřív získejte {t}', { t: a.name }); }
+
+  main() {
+    const s = this.api.settings, t = getTank(s.tank);
+    return el(`<div class="main"><header><h1><img class="logo" src="${logo}" alt="Steel Bounce"></h1></header>${this.#money()}
+      <nav><button class="play" data-go="battle">${tr('Hrát')}</button><button data-go="online">${tr('Online hra')}</button><button data-do="train">${tr('Výcvik')}${this.api.profile.data.trained ? '' : `<em class="new">+${num(TRAINING_CREDITS)} ${tr('kreditů')}</em>`}</button><button data-go="tanks">${tr('Garáž')}</button><button data-go="research">${tr('Výzkum')}</button><button data-go="missions">${tr('Úkoly a medaile')}</button><button data-go="shop">${tr('Obchod')}</button><button data-go="settings">${tr('Nastavení')}</button><button data-go="about">${tr('O hře')}</button></nav>
+      <aside><h2>${t.name}</h2><p>${tr('{t}. Bojiště: {m}.', { t: tr(t.cls), m: tr(getMap(s.map).name) })}</p>${this.#level(t.id)}</aside></div>`);
+  }
+  /** Strom jednoho národa: řádek = druh tanku, sloupec = stupeň */
+  research(nation) {
+    const P = this.api.profile; nation = this.nation = nation || this.nation || getTank(this.api.settings.tank).nation;
+    const n = el(`<div class="pick research"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Výzkum')}</h1>${this.#money()}</header>
+      <div class="nats">${Object.entries(NATIONS).map(([c, q]) => `<button data-n="${c}" aria-pressed="${c === nation}">${FLAG[c]}<b>${tr(q.name)}</b><span>${tr('{a} z {b}', { a: TREE.filter((t) => t.nation === c && P.owns(t.id)).length, b: TREE.filter((t) => t.nation === c).length })}</span></button>`).join('')}</div>
+      <div class="tree"><div class="cols"><span></span>${[1, 2, 3, 4].map((q) => `<span>${tr('{r}. stupeň', { r: ROMAN[q] })}</span>`).join('')}</div>${TYPE_ORDER.map((k, i) => `<div class="line" style="--y:${i}">${TYPE_ICON[k]}<span>${tr(TYPES[k].plural)}</span></div>`).join('')}<div class="nodes"></div></div>
+      <p class="how">${tr('Zkušenosti z bitev zvedají úroveň tanku. Od úrovně 2 se odemykají vylepšení, na úrovni {n} další tanky v lajně. Obojí pak koupíte za kredity.', { n: NEXT_TANK_LEVEL })}</p></div>`), box = n.querySelector('.nodes');
+    const pos = (t) => ({ x: t.tier - 1, y: TYPE_ORDER.indexOf(t.type) });
+    for (const t of TREE.filter((q) => q.nation === nation)) {
+      const st = P.tankState(t.id), p = pos(t);
+      for (const q of [t.parent, t.alt]) if (q) { const f = pos(getTank(q)); box.append(el(`<i class="link ${st === 'locked' ? '' : 'on'} ${p.y < f.y ? 'up' : ''}" style="--x:${p.x};--y0:${Math.min(f.y, p.y)};--dy:${Math.abs(p.y - f.y)}"></i>`)); }
+      const b = el(`<button class="node ${st}" style="--x:${p.x};--y:${p.y}"><span class="pic"></span><b>${t.name}</b><span class="st">${{ owned: tr('Úroveň {n}', { n: P.level(t.id) }), buyable: tr('Koupit za {n}', { n: num(t.price) }), poor: tr('Chybí {n} kreditů', { n: num(t.price - P.credits) }), locked: tr('Zamčeno') }[st]}</span></button>`);
+      b.firstElementChild.append(this.api.thumb(t.id)); b.title = st === 'locked' ? this.#lockText(t.id) : tankDesc(t); b.addEventListener('click', () => { this.api.sound('ok'); this.open('tanks', t.id); }); box.append(b);
+    }
+    n.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { this.api.sound('ok'); const k = this.stack; this.#render('research', b.dataset.n); this.stack = k; }));
+    return n;
+  }
+  /** Garáž: statistiky, vylepšení a nákup. Umí ukázat i tank, který hráč ještě nemá. */
+  tanks(id) {
+    const s = this.api.settings, P = this.api.profile; id = id || s.tank; this.shown = id; this.api.preview(id);
+    const own = P.owns(id), st = P.tankState(id), base = getTank(id), t = own ? P.config(id) : applyUpgrades(base), g = t.gun, bg = base.gun, a = t.armor;
+    const row = (l, v, k, up) => `<tr class="${up ? 'up' : ''}"><th>${l}</th><td class="b"><i style="--v:${Math.min(1, k)}"></i></td><td>${v}</td></tr>`, cz = (v) => (lang() === 'en' ? String(v) : String(v).replace('.', ','));
+    const ups = Object.entries(UPGRADES).map(([k, u]) => {
+      const q = P.upgradeState(id, k), dots = Array.from({ length: MAX_STEP }, (_, i) => `<i class="${i < q.step ? 'on' : ''}"></i>`).join('');
+      const act = q.state === 'max' ? `<span class="done">${tr('Hotovo')}</span>` : q.state === 'locked' ? `<span class="done">${tr('od úrovně {n}', { n: q.level })}</span>` : `<button data-up="${k}" ${q.state === 'poor' ? `disabled title="${tr('Nemáte dost kreditů')}"` : ''}>${num(q.cost)}</button>`;
+      return `<li><div><b>${tr(u.name)}</b><span>${tr(u.effect)}</span></div><span class="dots" title="${q.step} / ${MAX_STEP}">${dots}</span>${act}</li>`;
+    }).join('');
+    const action = own ? '' : base.premium ? `<button class="play" data-buy ${st === 'poor' ? 'disabled' : ''}>${tr('Koupit za {n}', { n: num(base.gold) })} ${COIN}</button>${st === 'poor' ? `<p class="lock">${tr('Chybí {n} zlaťáků', { n: num(base.gold - P.gold) })}.</p>` : ''}` : st === 'locked' ? `<p class="lock">${this.#lockText(id)}.</p>` : `<button class="play" data-buy ${st === 'poor' ? 'disabled' : ''}>${tr('Koupit za {n}', { n: num(base.price) })}</button>${st === 'poor' ? `<p class="lock">${tr('Chybí {n} kreditů', { n: num(base.price - P.credits) })}.</p>` : ''}`;
+    const n = el(`<div class="pick garage"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Garáž')}</h1><button class="back" data-go="research">${tr('Výzkum')}</button>${this.#money()}</header>
+      <section class="sheet"><h2>${t.name}</h2><h3>${FLAG[t.nation]}${TYPE_ICON[t.type]}${tr('{r}. stupeň', { r: ROMAN[t.tier] })}, ${inline(tr(t.cls))}${t.premium ? `<em class="prem">${tr('Prémiový, +40 % kreditů')}</em>` : ''}</h3><p>${tankDesc(t)}</p>${own ? this.#level(id) : action}<table>
+      ${row(tr('Životy'), t.stats.hp, t.stats.hp / 2250, t.stats.hp > base.stats.hp)}${row(tr('Poškození'), g.damage, g.damage / 470, g.damage > bg.damage)}${row(tr('Průbojnost'), `${g.penetration} mm`, g.penetration / 275, g.penetration > bg.penetration)}${row(tr('Nabíjení'), `${cz(g.reload.toFixed(1))} s`, 2.05 / g.reload, g.reload < bg.reload)}${row(tr('Pancíř korby'), `${a.hull.front}/${a.hull.side}/${a.hull.rear}`, a.hull.front / 190, a.hull.front > base.armor.hull.front)}${row(tr('Pancíř věže'), `${a.turret.front}/${a.turret.side}/${a.turret.rear}`, a.turret.front / 225, a.turret.front > base.armor.turret.front)}${row(tr('Rychlost'), `${kmh(t.stats.speed)} km/h`, t.stats.speed / 19.6, t.stats.speed > base.stats.speed)}</table><small>${tr('Pancíř: čelo/bok/záď v milimetrech')}</small></section>
+      ${own ? `<section class="sheet ups"><h2>${tr('Vylepšení')}</h2><ul>${ups}</ul><h2 class="sub">${tr('Kamufláž')}</h2><div class="camos">${[{ id: '', name: 'Původní nátěr', paint: { colors: ['#6b6f42', '#8a7a48', '#4b5534'] } }, ...CAMOS].map((c) => `<button data-c="${c.id}" aria-pressed="${(P.camo(id)?.id || '') === c.id}" style="--a:${c.paint.colors[0]};--b:${c.paint.colors[1]};--c:${c.paint.colors[2]}" ${c.id && !P.ownsCamo(c.id) && P.credits < c.credits ? 'disabled' : ''}><i></i><span>${tr(c.name)}</span><small>${!c.id ? tr('zdarma') : P.ownsCamo(c.id) ? tr('máte') : num(c.credits)}</small></button>`).join('')}</div></section>` : ''}
+      <div class="tabs">${P.owned().filter((q) => q.nation === t.nation).map((q) => `<button data-t="${q.id}" aria-pressed="${q.id === id}"><b>${q.name}</b><span>${tr('Úroveň {n}', { n: P.level(q.id) })}</span></button>`).join('')}</div></div>`);
+    const again = () => { const k = this.stack; this.#render('tanks', id); this.stack = k; };
+    n.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => { this.api.sound('ok'); this.api.change('tank', b.dataset.t); id = b.dataset.t; again(); }));
+    n.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { if (P.buyUpgrade(id, b.dataset.up)) { this.api.sound('start'); again(); } }));
+    n.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { if (this.api.setCamo(id, b.dataset.c || null)) { this.api.sound('ok'); again(); } }));
+    n.querySelector('[data-buy]')?.addEventListener('click', () => { if (P.buyTank(id)) { this.api.sound('start'); this.api.change('tank', id); again(); } });
+    // vlastněný tank otevřený z výzkumu se rovnou vybere do bitvy
+    if (own && s.tank !== id) this.api.change('tank', id);
+    return n;
+  }
+  #mapCards() {
+    const s = this.api.settings, w = el(`<div class="maps small"></div>`);
+    for (const m of MAPS) { const b = el(`<button aria-pressed="${m.id === s.map}"><span class="paper"></span><b>${tr(m.name)}</b><span class="sub">${tr(m.subtitle)}</span></button>`); const c = this.api.mapCanvas(m.id); const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); b.firstElementChild.append(k); b.addEventListener('click', () => this.#set('map', m.id, true)); w.append(b); } return w;
+  }
+  battle() {
+    const s = this.api.settings, d = DIFFICULTY[s.difficulty], bonus = DIFF_BONUS[s.difficulty];
+    const n = el(`<div class="pick battle"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Příprava bitvy')}</h1></header><section class="sheet">
+      <div class="field"><label>${tr('Tank')}</label><div class="seg wrap">${this.api.profile.owned().map((t) => `<button data-t="${t.id}" aria-pressed="${t.id === s.tank}">${t.name.split(' ').pop()}</button>`).join('')}</div></div>
+      <div class="field"><label>${tr('Mapa')}</label><div class="slot"></div></div>
+      <div class="field"><label>${tr('Režim')}</label><div class="seg">${Object.entries(MODES).map(([k, q]) => `<button data-m="${k}" aria-pressed="${k === s.mode}">${tr(q[0])}</button>`).join('')}</div></div><p class="hint">${tr(MODES[s.mode]?.[1] || '')}</p>
+      <div class="field"><label for="we">${tr('Počasí')}</label><select id="we"><option value="random">${tr('Náhodné')}</option>${Object.entries(CONDITIONS).map(([k, c]) => `<option value="${k}" ${s.weather === k ? 'selected' : ''}>${tr(c.name)}</option>`).join('')}</select></div>${CONDITIONS[s.weather] ? `<p class="hint">${tr(CONDITIONS[s.weather].desc)}</p>` : ''}
+      <div class="field"><label for="en">${tr('Protivníci')}</label><input id="en" type="range" min="1" max="10" value="${s.enemies}"><output>${s.enemies}</output></div>
+      <div class="field"><label for="al">${tr('Spojenci')}</label><input id="al" type="range" min="0" max="3" value="${s.allies}"><output>${s.allies}</output></div>
+      <div class="field"><label>${tr('Obtížnost')}</label><div class="seg">${Object.values(DIFFICULTY).map((q) => `<button data-d="${q.id}" aria-pressed="${q.id === s.difficulty}">${tr(q.name)}</button>`).join('')}</div></div><p class="hint">${tr(d.desc)}${bonus > 1 ? ` ${tr('Odměna +{n} %.', { n: Math.round((bonus - 1) * 100) })}` : ''}</p>
+      ${getTank(s.tank).type === 'spg' ? `<p class="hint"><b>${tr('Dělostřelectvo:')}</b> ${tr('stůjte vzadu a klávesou Shift přepněte na pohled shora. Cíle vám hlásí spojenci, vezměte si aspoň dva.')}</p>` : ''}${getTank(s.tank).turret?.limit && getTank(s.tank).type === 'td' ? `<p class="hint"><b>${tr('Stíhač bez věže:')}</b> ${tr('dělo míří jen dopředu, na cíl natáčejte celou korbu klávesami A a D.')}</p>` : ''}
+      <button class="play" data-do="start">${tr('Do boje')}</button></section></div>`);
+    n.querySelector('.slot').append(this.#mapCards()); n.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => this.#set('tank', b.dataset.t, true))); n.querySelector('#we').addEventListener('change', (e) => this.#set('weather', e.target.value, true)); n.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => this.#set('mode', b.dataset.m, true))); n.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => this.#set('difficulty', b.dataset.d, true)));
+    for (const [id, k] of [['en', 'enemies'], ['al', 'allies']]) { const i = n.querySelector(`#${id}`); i.addEventListener('input', () => { i.nextElementSibling.textContent = i.value; this.api.change(k, +i.value); }); } return n;
+  }
+  online(data) {
+    const s = this.api.settings, n = el(`<div class="pick battle"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Online hra')}</h1></header><section class="sheet">
+      <p class="hint">${tr('Zadejte uživatelské jméno. Účet ani databáze zatím nejsou potřeba.')}</p>
+      <div class="field"><label for="nick">${tr('Uživatelské jméno')}</label><input id="nick" type="text" maxlength="16" autocomplete="nickname" spellcheck="false"></div>
+      <div class="field"><label>${tr('Tank')}</label><div class="seg wrap">${this.api.profile.owned().map((t) => `<button data-t="${t.id}" aria-pressed="${t.id === s.tank}">${t.name.split(' ').pop()}</button>`).join('')}</div></div>
+      <p class="hint">${tr('Server vybere náhodnou mapu a bitva začne, až se připojí druhý hráč.')}</p>
+      ${data?.error ? `<p class="hint warn">${data.error}</p>` : ''}
+      <button class="play" data-join>${tr('Připojit se')}</button></section></div>`);
+    const input = n.querySelector('#nick'), status = n.querySelector('.warn'); input.value = this.api.username();
+    n.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => this.#set('tank', b.dataset.t, true)));
+    n.querySelector('[data-join]').addEventListener('click', () => { const name = this.api.setUsername(input.value); if (name.length < 2) { input.focus(); if (status) status.textContent = tr('Zadejte jméno o délce 2 až 16 znaků'); else n.querySelector('.sheet').append(el(`<p class="hint warn">${tr('Zadejte jméno o délce 2 až 16 znaků')}</p>`)); return; } this.api.sound('start'); this.api.online(); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') n.querySelector('[data-join]').click(); });
+    return n;
+  }
+  lobby({ mapId, players }) {
+    const map = getMap(mapId);
+    const safe = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return el(`<div class="center"><h1>${tr('Čekání na dalšího hráče')}</h1><p>${tr('Náhodná mapa: {m}', { m: tr(map.name) })}</p><p>${tr('Hráči: {n}', { n: players.length })}</p><ul class="lobby">${players.map((p) => `<li>${safe(p)}</li>`).join('')}</ul><nav><button data-cancel>${tr('Zpět')}</button></nav></div>`);
+  }
+  missions() {
+    const P = this.api.profile, M = P.data.missions;
+    return el(`<div class="pick missions"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Úkoly a medaile')}</h1>${this.#money()}</header>
+      <section class="sheet"><h2>${tr('Úkoly')}</h2><ul>${M.active.map((a) => { const q = getMission(a.id); return `<li><b>${tr(q.text)}</b><i style="--v:${a.have / q.goal}"></i><span>${num(a.have)} / ${num(q.goal)}</span><em>${tr('{n} kreditů', { n: num(q.credits) })}</em></li>`; }).join('')}</ul><p class="hint">${tr('Odměnu dostanete hned po bitvě a místo hotového úkolu přijde nový. Splněno celkem: {n}.', { n: num(M.done) })}</p></section>
+      <section class="sheet"><h2>${tr('Medaile')}</h2><p class="hint">${tr('Za každou medaili dostanete {n} kreditů, a to i opakovaně.', { n: num(MEDAL_CREDITS) })}</p><div class="medals">${MEDALS.map((m) => { const k = P.medal(m.id); return `<div class="${k ? '' : 'none'}">${medalIcon(m)}<b>${tr(m.name)}</b><span>${tr(m.text)}</span><em>${k ? `${k}×` : tr('zatím nezískaná')}</em></div>`; }).join('')}</div></section></div>`);
+  }
+  shop() {
+    const P = this.api.profile, n = el(`<div class="pick shop"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Obchod')}</h1>${this.#money()}</header>
+      <section class="sheet"><h2>${tr('Zlaťáky')}</h2><p>${tr('Zlaťáky se v bitvách nezískávají. Kupují se za ně prémiové tanky.')}</p><ul>${PACKS.map((p) => `<li>${COIN}<b>${num(p.gold)}</b><button disabled>${p.price && canCheckout() ? p.price : tr('Zatím nejde koupit')}</button></li>`).join('')}</ul>${TEST_MODE ? `<div class="test"><b>${tr('Zkušební režim')}</b><p>${tr('Placení ještě není spuštěné. Na vyzkoušení si zlaťáky přidejte zdarma.')}</p><button class="play" data-test>${tr('Přidat {n} na zkoušku', { n: num(TEST_GOLD) })}</button></div>` : ''}</section>
+      <section class="prems"><p class="how">${tr('Prémiové tanky vydělávají o 40 % víc kreditů. Nejsou silnější než ostatní tanky svého stupně.')}</p><div class="cards"></div></section></div>`), box = n.querySelector('.cards');
+    for (const t of PREMIUM) { const own = P.owns(t.id), b = el(`<button class="card ${own ? 'owned' : ''}"><span class="pic"></span><b>${t.name}</b><span class="info">${FLAG[t.nation]}${tr('{r}. stupeň', { r: ROMAN[t.tier] })}, ${inline(tr(t.cls))}</span><span class="st">${own ? tr('V garáži') : `${num(t.gold)} ${COIN}`}</span></button>`); b.firstElementChild.append(this.api.thumb(t.id)); b.addEventListener('click', () => { this.api.sound('ok'); this.open('tanks', t.id); }); box.append(b); }
+    n.querySelector('[data-test]')?.addEventListener('click', () => { P.addGold(TEST_GOLD); this.api.sound('start'); const k = this.stack; this.#render('shop'); this.stack = k; }); return n;
+  }
+  backup() {
+    const code = this.api.backup(), n = el(`<div class="pick backup"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Záloha postupu')}</h1></header>
+      <section class="sheet"><h2>${tr('Uložit')}</h2><p>${tr('Tanky a kredity jsou uložené jen v tomhle prohlížeči. Stáhněte si je do souboru, nebo si zkopírujte kód.')}</p><textarea readonly rows="5" aria-label="${tr('Kód zálohy')}"></textarea><div class="seg"><button data-save>${tr('Stáhnout soubor')}</button><button data-copy>${tr('Zkopírovat kód')}</button></div></section>
+      <section class="sheet"><h2>${tr('Nahrát')}</h2><p>${tr('Vyberte soubor se zálohou, nebo sem vložte kód. Současný postup se tím přepíše.')}</p><textarea rows="5" aria-label="${tr('Kód k nahrání')}" placeholder="${tr('Sem vložte kód')}"></textarea><div class="seg"><button data-file>${tr('Vybrat soubor')}</button><button data-load>${tr('Nahrát postup')}</button></div><input type="file" accept=".txt,text/plain" hidden><p class="hint" role="status"></p></section></div>`);
+    const [out, inp] = n.querySelectorAll('textarea'), say = (t) => { n.querySelector('[role=status]').textContent = t; }, file = n.querySelector('input'), load = n.querySelector('[data-load]'), copy = n.querySelector('[data-copy]'); out.value = code;
+    out.addEventListener('focus', () => out.select());
+    n.querySelector('[data-save]').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = `steel-bounce-zaloha-${new Date().toISOString().slice(0, 10)}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(code); } catch { out.focus(); out.select(); document.execCommand('copy'); } copy.textContent = tr('Zkopírováno'); });
+    n.querySelector('[data-file]').addEventListener('click', () => file.click()); file.addEventListener('change', async () => { if (file.files[0]) { inp.value = await file.files[0].text(); say(tr('Soubor je načtený, teď zvolte Nahrát postup.')); } });
+    const calm = () => { delete load.dataset.sure; load.textContent = tr('Nahrát postup'); }; inp.addEventListener('input', calm);
+    load.addEventListener('click', () => { if (!inp.value.trim()) return say(tr('Nejdřív vyberte soubor nebo vložte kód.')); if (!load.dataset.sure) { load.dataset.sure = 1; load.textContent = tr('Přepsat současný postup?'); return; } calm(); if (this.api.restore(inp.value)) { this.api.sound('start'); out.value = this.api.backup(); inp.value = ''; say(tr('Hotovo, postup je nahraný.')); } else say(tr('Tohle není platná záloha. Zkontrolujte, že je kód celý.')); });
+    return n;
+  }
+  settings() {
+    const s = this.api.settings, inGame = this.stack.includes('pause');
+    const n = el(`<div class="pick"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Nastavení')}</h1></header><section class="sheet">
+      <div class="field"><label for="la">${tr('Jazyk')}</label><select id="la"><option value="auto">${tr('Podle prohlížeče')}</option>${LANGS.map((l) => `<option value="${l.id}" lang="${l.id}" ${s.lang === l.id ? 'selected' : ''}>${l.name}</option>`).join('')}</select></div>
+      <div class="field"><label>${tr('Grafika')}</label><div class="seg">${Object.entries(QUALITY).map(([k, q]) => `<button data-q="${k}" aria-pressed="${k === s.quality}">${tr(q.name)}</button>`).join('')}</div></div><p class="hint">${inGame ? tr('Změna grafiky se plně projeví v dalším zápase.') : s.quality === 'ultra' ? tr('Ultra je pro silné grafické karty. Když se hra trhá, zvolte Vysokou.') : tr('Pokud hra není plynulá, zvolte nižší kvalitu.')}</p>
+      <div class="field"><label for="se">${tr('Citlivost myši')}</label><input id="se" type="range" min="0.3" max="2.5" step="0.1" value="${s.sensitivity}"><output>${s.sensitivity}</output></div><div class="field"><label for="vo">${tr('Hlasitost')}</label><input id="vo" type="range" min="0" max="1" step="0.05" value="${s.volume}"><output>${Math.round(s.volume * 100)} %</output></div><div class="field"><label for="fo">${tr('Zorné pole')}</label><input id="fo" type="range" min="45" max="75" step="1" value="${s.fov}"><output>${s.fov}°</output></div>
+      <div class="field"><label for="iy">${tr('Obrátit svislou osu')}</label><input id="iy" type="checkbox" ${s.invertY ? 'checked' : ''}></div>${QUALITY[s.quality].post ? `<div class="field"><label for="gl">${tr('Záře a jemné stíny')}</label><input id="gl" type="checkbox" ${s.glow ? 'checked' : ''}></div>` : ''}${QUALITY[s.quality].ultra ? `<div class="field"><label for="mb">${tr('Rozmazání při pohybu')}</label><input id="mb" type="checkbox" ${s.motion ? 'checked' : ''}></div>` : ''}<div class="field"><label for="fp">${tr('Zobrazit snímky/s')}</label><input id="fp" type="checkbox" ${s.fps ? 'checked' : ''}></div>${inGame ? '' : `<div class="field"><label>${tr('Postup')}</label><div class="seg"><button data-go="backup">${tr('Záloha postupu')}</button><button class="wipe">${tr('Začít od začátku')}</button></div></div>`}</section></div>`);
+    n.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => this.#set('quality', b.dataset.q, true))); const R = (id, k, f) => { const i = n.querySelector(`#${id}`); i.addEventListener('input', () => { this.api.change(k, +i.value); i.nextElementSibling.textContent = f(+i.value); }); }; R('se', 'sensitivity', String); R('vo', 'volume', (v) => `${Math.round(v * 100)} %`); R('fo', 'fov', (v) => `${v}°`); const w = n.querySelector('.wipe'); w?.addEventListener('click', () => { if (w.dataset.sure) { this.api.resetProgress(); w.textContent = tr('Postup je smazaný'); w.disabled = true; } else { w.dataset.sure = 1; w.textContent = tr('Opravdu smazat vše?'); } });
+    n.querySelector('#mb')?.addEventListener('change', (e) => this.api.change('motion', e.target.checked)); n.querySelector('#gl')?.addEventListener('change', (e) => this.api.change('glow', e.target.checked));
+    n.querySelector('#la').addEventListener('change', (e) => this.#set('lang', e.target.value, true));
+    n.querySelector('#iy').addEventListener('change', (e) => this.api.change('invertY', e.target.checked)); n.querySelector('#fp').addEventListener('change', (e) => this.api.change('fps', e.target.checked)); return n;
+  }
+  about() {
+    const n = el(`<div class="pick"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('O hře')}</h1></header><section class="sheet"><p>${tr('Obsaďte základnu, nebo zničte všechny protivníky dřív, než vyprší čas. Střela musí pancíř prorazit: miřte na boky a záď, vyhněte se ostrým úhlům a před výstřelem zastavte, ať se kruh zaměřovače stáhne.')}</p>
+      <table class="keys"><tr><th>W S</th><td>${tr('jízda vpřed, vzad')}</td></tr><tr><th>A D</th><td>${tr('otáčení korby')}</td></tr><tr><th>${tr('Myš')}</th><td>${tr('kamera, věž a dělo')}</td></tr><tr><th>${tr('Levé tlačítko')}</th><td>${tr('střelba')}</td></tr><tr><th>${tr('Kolečko')}</th><td>${tr('přiblížení')}</td></tr><tr><th>Shift</th><td>${tr('zaměřovač, u dělostřelectva pohled shora')}</td></tr><tr><th>${tr('Mezerník')}</th><td>${tr('brzda')}</td></tr><tr><th>1, 2</th><td>${tr('průbojná a tříštivá střela')}</td></tr><tr><th>R</th><td>${tr('okamžitá oprava pásu, motoru a děla')}</td></tr><tr><th>Esc</th><td>${tr('pauza')}</td></tr></table>
+      <p class="legend"><i style="--c:#8fce5a"></i>${tr('jistý průstřel')} <i style="--c:#f0c040"></i>${tr('nejistý')} <i style="--c:#e5533b"></i>${tr('pancíř odolá')}</p><p>${tr('Tříštivá střela skoro nic neprorazí, ale ublíží i přes pancíř, snáz přetrhne pás a rychle boří domy. Změna střely znamená nové nabití.')}</p><small>${tr('Modely, textury i zvuky vznikly přímo pro tuto hru. Tanky, mapy a názvy jsou smyšlené.')} </small><details><summary>${tr('Licence použitých součástí')}</summary><pre></pre></details></section></div>`); n.querySelector('pre').textContent = licence; return n;
+  }
+  pause() { return el(`<div class="center"><h1>${tr('Pauza')}</h1><nav><button class="play" data-do="resume">${tr('Pokračovat')}</button><button data-do="restart">${tr('Restartovat')}</button><button data-go="settings">${tr('Nastavení')}</button><button data-do="quit">${tr('Hlavní menu')}</button></nav></div>`); }
+  result({ state, reason, stats, time, kills, foes, reward: r, tank }) {
+    const T = { won: [tr('Vítězství'), tr('Všichni protivníci jsou vyřazeni.')], lost: [tr('Porážka'), tr('Váš tank byl zničen.')], draw: [tr('Nerozhodně'), tr('Čas vypršel a protivník stále drží pozice.')] }[state], cap = reason === 'capture' ? (state === 'won' ? tr('Základna je vaše.') : tr('Protivník obsadil základnu.')) : T[1], acc = stats.shots ? Math.round(stats.hits / stats.shots * 100) : 0;
+    return el(`<div class="center result ${state}"><h1>${T[0]}</h1><p>${cap}</p><div class="gain"><div><b>+${num(r.xp)}</b><span>${tr('zkušeností')}</span></div><div><b>+${num(r.credits + r.bonus)}</b><span>${r.bonus ? tr('kreditů, z toho {n} za úkoly a medaile', { n: num(r.bonus) }) : tr('kreditů')}</span></div></div>${r.medals.length || r.missions.length ? `<div class="earned">${r.medals.map((m) => `<div title="${tr(m.text)}">${medalIcon(m)}<b>${tr(m.name)}</b></div>`).join('')}${r.missions.map((m) => `<div class="quest"><b>${tr('Úkol splněn')}</b><span>${tr(m.text)}</span></div>`).join('')}</div>` : ''}${this.#level(tank.id)}${r.after > r.before ? `<p class="newlvl">${tr('{t} má novou úroveň {n}.', { t: tank.name, n: r.after })} ${this.#news(tank.id, r)}</p>` : ''}<table><tr><th>${tr('Skóre')}</th><td>${num(stats.score)}</td></tr><tr><th>${tr('Zničené tanky')}</th><td>${tr('{a} z {b}', { a: kills, b: foes })}</td></tr><tr><th>${tr('Způsobené poškození')}</th><td>${stats.damage}</td></tr><tr><th>${tr('Výstřely a přesnost')}</th><td>${stats.shots}, ${acc} %</td></tr><tr><th>${tr('Průstřely')}</th><td>${stats.pens}</td></tr><tr><th>${tr('Odražené střely')}</th><td>${stats.bounced}</td></tr><tr><th>${tr('Doba boje')}</th><td>${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}</td></tr></table><nav><button class="play" data-do="restart">${tr('Hrát znovu')}</button><button data-do="garage">${tr('Garáž')}</button><button data-do="quit">${tr('Hlavní menu')}</button></nav></div>`);
+  }
+  #news(id, r) {
+    const next = TREE.filter((t) => (t.parent === id || t.alt === id) && !this.api.profile.owns(t.id)).map((t) => t.name);
+    if (next.length && r.before < NEXT_TANK_LEVEL && r.after >= NEXT_TANK_LEVEL) return tr('Ve výzkumu se odemklo: {t}.', { t: next.join(', ') });
+    return [2, 3, 5].some((l) => l >  r.before && l  <= r.after) ? tr('V garáži čekají nová vylepšení.') : '';
+  }
+  trained(credits) { return el(`<div class="center result won"><h1>${tr('Výcvik splněn')}</h1><p>${tr('Teď už víte všechno, co potřebujete. První bitvu si dejte s obtížností Nováček.')}</p>${credits ? `<div class="gain"><div><b>+${num(credits)}</b><span>${tr('kreditů')}</span></div></div>` : ''}<nav><button class="play" data-do="toBattle">${tr('Do boje')}</button><button data-do="quit">${tr('Hlavní menu')}</button></nav></div>`); }
+  ready() { return el(`<div class="center ready"><h1>${tr('Klikněte a převezměte velení')}</h1></div>`); }
+}

@@ -1,0 +1,26 @@
+import { defineRoom, defineServer } from "colyseus";
+import { BattleRoom } from "./rooms/BattleRoom.js";
+
+const PORT = Number(process.env.PORT) || 5174;
+const HOST = process.env.HOST || "127.0.0.1";
+
+const server = defineServer({
+  rooms: {
+    battle: defineRoom(BattleRoom),
+  },
+  express: (app) => {
+    app.get("/health", (_req: unknown, res: { json: (body: unknown) => void }) => {
+      res.json({ ok: true, service: "steel-bounce-backend", rooms: "battle" });
+    });
+  },
+});
+
+server.listen(PORT, HOST).then(() => {
+  console.log(`Steel Bounce backend: http://${HOST}:${PORT}`);
+}).catch((err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`Port ${PORT} je už obsazený. Ukonči předchozí backend a spusť ho znovu.`);
+    process.exit(1);
+  }
+  throw err;
+});

@@ -1,0 +1,135 @@
+// Bojový HUD: stav tanku, zaměřovač, minimapa, hlášení, značky nad tanky.
+import * as THREE from 'three';
+import { tr, inline } from '../i18n.js';
+import { SHELLS } from '../tank/TankSim.js';
+import { OPEN_AT } from '../game/Base.js';
+const $ = (s, r = document) => r.querySelector(s);
+const _v = new THREE.Vector3();
+const FACE = { front: 'čelo', side: 'bok', rear: 'záď', top: 'strop' }, ZONE = { turret: 'věž', hull: 'korba' };
+const TIP = {
+  art: 'Dělostřelectvo vás vidí přes spojence. Po každém výstřelu se přesuňte a nestůjte na otevřeném místě.',
+  he: 'Tříštivá střela ubližuje i přes pancíř. S málem životů zůstaňte v krytu.',
+  rear: 'Záď je nejslabší místo tanku. Nenechte se objet a hlídejte si mapu.',
+  side: 'Bok má slabý pancíř. Natáčejte k soupeři čelo a za rohem vykukujte jen kousek.',
+  front: 'Soupeř prorazil i čelo. Postavte korbu šikmo, schovejte ji za překážku a ukazujte jen věž.',
+};
+const RESULT = { pen: 'Průstřel', bounce: 'Pancíř neprostřelen', ricochet: 'Střela se odrazila', splash: 'Tlaková vlna', he: 'Tříštivý zásah' };
+const BROKEN = { track: ['Přetržený pás', 'Pás'], engine: ['Poškozený motor', 'Motor'], gun: ['Poškozené dělo', 'Dělo'] };
+
+export class Hud {
+  constructor(root) {
+    this.root = root;
+    root.innerHTML = `
+      <canvas class="reticle"></canvas><div class="markers"></div>
+      <div class="hud-top"><div class="tally ally"><b></b><span data-tr="Vlastní"></span></div><div class="clock"></div><div class="tally foe"><b></b><span data-tr="Protivník"></span></div></div>
+      <div class="zone"><span></span><i><b></b></i></div>
+      <div class="hud-score"><b>0</b><span data-tr="skóre"></span></div>
+      <div class="task" hidden><b></b><p></p><small></small></div><div class="kill" hidden></div>
+      <div class="feed" aria-live="polite"></div><div class="callout"></div><div class="hitdir"></div><div class="vignette"></div>
+      <div class="status"><canvas class="sil" width="220" height="220"></canvas>
+        <div class="status-main"><div class="mods"></div><div class="st-name"></div><div class="hpbar"><i></i><em></em></div><div class="hpnum"></div>
+          <div class="st-row"><span class="speed"><b>0</b> km/h</span><span class="repair"><kbd>R</kbd> <span data-tr="Oprava"></span> <b></b></span></div>
+          <div class="shells">${SHELLS.map((s, i) => `<span><kbd>${i + 1}</kbd> <em data-tr="${s.name}"></em></span>`).join('')}</div></div></div>
+      <div class="mini"><canvas width="440" height="440"></canvas></div><div class="fps"></div><div class="warn"></div>`;
+    this.ret = $('.reticle', root); this.rg = this.ret.getContext('2d'); this.mini = $('.mini canvas', root); this.mg = this.mini.getContext('2d'); this.sil = $('.sil', root).getContext('2d'); this.markers = $('.markers', root); this.el = Object.fromEntries(['ally b', 'foe b', 'clock', 'hud-score b', 'feed', 'callout', 'hitdir', 'st-name', 'hpnum', 'speed b', 'repair', 'repair b', 'fps', 'warn', 'vignette', 'hpbar i', 'hpbar em', 'zone', 'zone span', 'zone b', 'mods', 'shells', 'task', 'kill'].map((k) => [k, $(`.${k}`, root)])); this.mk = new Map();
+  }
+  start(match, topo, training = null) { this.training = training; this.kill(null); this.el.task.hidden = !training; if (training) this.task(training); this.root.querySelectorAll('[data-tr]').forEach((e) => { e.textContent = tr(e.dataset.tr); }); this.match = match; this.topo = topo; this.mk.forEach((m) => m.el.remove()); this.mk.clear(); this.el.feed.innerHTML = ''; this.el.callout.className = 'callout'; this.el['st-name'].textContent = match.player.config.name; this.spotted = new Map(); this.spotT = 0; this.lagHp = match.player.hp; this.miniT = 0; this.el.hitdir.style.opacity = 0; this.el.zone.hidden = !match.base || !!training; this.el.shells.hidden = !!match.player.config.gun.arc; this.baseMark?.remove(); this.baseMark = null; if (match.base || training) { const b = this.baseMark = document.createElement('div'); b.className = 'mark point'; b.innerHTML = `<span>${training ? tr('Cíl') : tr('Základna')}</span><small></small>`; this.markers.append(b); } this.resize(); }
+  resize() { const d = Math.min(devicePixelRatio, 2); this.w = innerWidth; this.h = innerHeight; this.ret.width = this.w * d; this.ret.height = this.h * d; this.rg.setTransform(d, 0, 0, d, 0, 0); }
+  #text(k, v) { if (this.el[k].textContent !== v) this.el[k].textContent = v; }
+
+  feed(text, cls = '') { const d = document.createElement('div'); d.className = `msg ${cls}`; d.textContent = text; this.el.feed.prepend(d); while (this.el.feed.children.length > 5) this.el.feed.lastChild.remove(); setTimeout(() => d.classList.add('out'), 4500); setTimeout(() => d.remove(), 5200); }
+  callout(text, cls) { const c = this.el.callout; c.textContent = text; c.className = 'callout'; void c.offsetWidth; c.className = `callout show ${cls}`; }
+  onImpact(e) {
+    const me = this.match.playerId, t = e.target && this.match.byId.get(e.target); if (!t || e.result === 'wreck') return;
+    if (e.shooter === me) this.callout(e.damage ? `${tr(RESULT[e.result])}  −${e.damage}` : tr(RESULT[e.result]), e.result);
+    if (e.target === me) { this.hitAt = { dir: t.lastHitDir, t: 2.2 }; const s = this.match.byId.get(e.shooter); this.feed(e.damage ? tr('{t} vás zasáhl: −{n}', { t: tr(s.name), n: e.damage }) : tr('Pancíř odolal střele ({t})', { t: tr(s.name) }), e.damage ? 'bad' : 'good'); if (e.damage) { this.el.vignette.classList.remove('hit'); void this.el.vignette.offsetWidth; this.el.vignette.classList.add('hit'); } }
+  }
+  /** Úkol výcviku */
+  task(T) {
+    const E = this.el.task; if (E.dataset.step === String(T.step) && E.classList.contains('ok') === !!T.wait) return; E.dataset.step = T.step; E.classList.toggle('ok', !!T.wait);
+    E.children[0].textContent = T.wait ? tr('Výborně!') : `${Math.min(T.step + 1, T.total)} / ${T.total}`; E.children[1].textContent = tr(T.text); E.children[2].textContent = T.hint ? tr(T.hint) : ''; this.el.zone.hidden = T.step < T.total - 1;
+  }
+  /** Co hráče zničilo a jak se tomu příště vyhnout */
+  kill(d, m) {
+    const K = this.el.kill; K.hidden = !d; this.root.classList.toggle('cine', !!d); if (!d) return; const s = m.byId.get(d.by), far = Math.round((d.from || s.pos).distanceTo(m.player.pos));
+    const art = d.arc || d.splash, tip = TIP[art ? 'art' : d.shell === 'he' ? 'he' : d.face] || TIP.side;
+    K.innerHTML = '<h2></h2><h3></h3><p class="facts"></p><p class="tip"></p><small></small>'; const [h, g, a, t, k] = K.children;
+    h.textContent = tr('Zničil vás {t}', { t: tr(s.name) }); g.textContent = tr('{t}, {n} m', { t: s.config.name, n: far }); a.textContent = art ? tr('Zásah dělostřelectva') : tr('Zásah: {z}, {f}. Pancíř {a} mm, pod úhlem {e} mm, průbojnost střely {p} mm.', { z: tr(ZONE[d.zone]), f: tr(FACE[d.face]), a: d.armor, e: d.effective, p: d.pen }); t.textContent = tr(tip); k.textContent = tr('Mezerník nebo kliknutí přeskočí');
+  }
+  onModule(e) {
+    const me = this.match.playerId, [text, name] = BROKEN[e.module];
+    if (e.id === me) this.feed(e.on ? tr('{x}, opravíte klávesou R', { x: tr(text) }) : `${tr(name)}: ${tr('opraveno')}`, e.on ? 'bad' : 'good');
+    else if (e.on && e.by === me) this.feed(`${tr(this.match.byId.get(e.id).name)}: ${inline(tr(text))}`, 'good');
+  }
+  onBase(e) { if (e.what === 'open') this.feed(tr('Základna je otevřená'), 'good'); else this.feed(tr(e.team === 0 ? 'Obsazujeme základnu' : 'Protivník obsazuje základnu'), e.team === 0 ? 'good' : 'bad'); }
+  #zone(m, p, cam) {
+    const goal = this.training?.goal; if (this.training) this.#point(goal, m, p, cam, 6); const b = m.base; if (!b) return; const z = this.el.zone, st = !b.open ? 'shut' : b.contested ? 'mix' : b.owner === 0 ? 'ally' : b.owner === 1 ? 'foe' : 'free'; if (z.dataset.st !== st) z.dataset.st = st; z.dataset.own = b.owner;
+    this.#text('zone span', !b.open ? tr('Základna se otevře za {n} s', { n: Math.ceil(OPEN_AT - m.time) }) : tr( b.contested ? 'O základnu se bojuje' : b.owner === 0 ? (b.inside(p) ? 'Obsazujete základnu' : 'Vaši obsazují základnu') : b.owner === 1 ? 'Protivník obsazuje základnu' : 'Základna je volná')); this.el['zone b'].style.transform = `scaleX(${b.points / 100})`;
+    if (!this.training) this.#point(b, m, p, cam, b.r);
+  }
+  /** Značka místa v terénu se vzdáleností */
+  #point(b, m, p, cam, r) {
+    const k = this.baseMark; if (!b) { k.style.display = 'none'; return; }
+    _v.set(b.x, m.world.field.heightAt(b.x, b.z) + 11, b.z); const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z); _v.project(cam); const vis = d > r && _v.z < 1 && Math.abs(_v.x) < 1.02 && Math.abs(_v.y) < 1.05; k.style.display = vis ? '' : 'none'; if (vis) { k.style.transform = `translate(${((_v.x + 1) / 2 * this.w).toFixed(1)}px,${((1 - _v.y) / 2 * this.h).toFixed(1)}px) translate(-50%,-100%)`; const s = `${Math.round(d)} m`; if (k.lastChild.textContent !== s) k.lastChild.textContent = s; }
+  }
+  onDestroyed(e) { const a = this.match.byId.get(e.by), b = this.match.byId.get(e.id); this.feed(tr('{a} zničil: {b} ({t})', { a: tr(a.name), b: tr(b.name), t: b.config.name }), b.team === 0 ? 'bad' : 'good'); }
+
+  update(dt, { cam, rig, aim, gun, fps }) {
+    const m = this.match, p = m.player;
+    this.#text('ally b', String(m.alive(0))); this.#text('foe b', String(m.alive(1))); const left = Math.max(0, m.timeLimit - m.time); this.#text('clock', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`); this.#text('hud-score b', String(p.stats.score)); this.#text('hpnum', `${Math.ceil(p.hp)} / ${p.maxHp}`); this.#text('speed b', String(Math.round(Math.abs(p.speed) * 3.6)));
+    this.lagHp += (p.hp - this.lagHp) * Math.min(1, dt * 2.5); const f = p.hp / p.maxHp; this.el['hpbar i'].style.transform = `scaleX(${f})`; this.el['hpbar em'].style.transform = `scaleX(${this.lagHp / p.maxHp})`; this.el['hpbar i'].dataset.low = f < 0.35 ? 1 : 0;
+    const bad = p.alive ? Object.keys(p.modules).filter((k) => p.modules[k] > 0) : [];
+    this.#text('repair b', p.repairCooldown > 0 ? `${Math.ceil(p.repairCooldown)} s` : ''); this.el.repair.classList.toggle('off', p.repairCooldown > 0 || !bad.length); this.el.repair.classList.toggle('need', bad.length > 0 && p.repairCooldown <= 0);
+    const mods = bad.map((k) => `<span>${tr(BROKEN[k][1])} ${Math.ceil(p.modules[k])} s</span>`).join(''); if (mods !== this.modsHtml) this.el.mods.innerHTML = this.modsHtml = mods;
+    if (this.shellOn !== p.shell) { this.shellOn = p.shell; [...this.el.shells.children].forEach((c, i) => c.classList.toggle('on', i === p.shell)); } this.#zone(m, p, cam); this.#text('fps', fps || '');
+    const lim = m.world.field.playHalf; this.#text('warn', tr(Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > lim - 6 ? 'Hranice bojiště' : p.config.turret.limit && p.alive && p.aimError > 0.05 && Math.abs(Math.abs(p.turretYaw) - p.config.turret.limit) < 0.01 ? 'Natočte korbu k cíli' : p.inWater > 0.9 ? 'Hluboká voda' : ''));
+    this.#spot(dt, p); this.#reticle(cam, rig, aim, gun, p); this.#marks(cam, p); this.#silhouette(p, rig.yaw); this.miniT -= dt; if (this.miniT <= 0) { this.miniT = 0.05; this.#minimap(p, rig.yaw); }
+    if (this.hitAt) { this.hitAt.t -= dt; const s = this.el.hitdir.style; s.opacity = Math.max(0, Math.min(1, this.hitAt.t)); s.transform = `translate(-50%,-50%) rotate(${rig.yaw - this.hitAt.dir}rad)`; if (this.hitAt.t <= 0) this.hitAt = null; }
+  }
+  /** Protivníka vidíme na mapě jen při přímé viditelnosti (+5 s paměť) */
+  #spot(dt, me) {
+    this.spotT -= dt; if (this.spotT > 0) return; this.spotT = 0.25; const W = this.match.world;
+    // hlásí i spojenci, stačí jeden pozorovatel
+    for (const t of this.match.tanks) for (const p of this.match.tanks) { if (t.team === me.team || !t.alive || !p.alive || p.team !== me.team || (p !== me && t.pos.distanceTo(p.pos) > 200)) continue; const o = p.gunPivot(new THREE.Vector3()); o.y += 0.8; const d = t.pos.clone().sub(o); d.y += t.config.dims.height * 0.75; const l = d.length(); d.divideScalar(l); if (l < 280 * this.match.weather.view) { const r = W.collision.raycast(o, d, l - 2, { trees: 'count', step: 2.5 }); if (!r.type && (r.trees < 6 || l < 60)) { this.spotted.set(t.id, this.match.time); break; } } }
+  }
+  isSpotted(t) { return this.match.time - (this.spotted.get(t.id) ?? -99) < 5; }
+
+  #reticle(cam, rig, aim, gun, p) {
+    const g = this.rg, cx = this.w / 2, cy = this.h / 2; g.clearRect(0, 0, this.w, this.h); if (!p.alive) return;
+    const line = (a, b, c, d, w = 1.5, s = '#f2eedd') => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineWidth = w + 2; g.strokeStyle = 'rgba(12,14,10,.55)'; g.stroke(); g.lineWidth = w; g.strokeStyle = s; g.stroke(); };
+    if (rig.sniper && !rig.sky) { // optika: stupnice a tubus
+      const r = Math.min(this.w, this.h) * 0.49, gr = g.createRadialGradient(cx, cy, r * 0.93, cx, cy, r * 1.04); gr.addColorStop(0, 'rgba(6,8,6,0)'); gr.addColorStop(1, 'rgba(6,8,6,.93)'); g.fillStyle = gr; g.fillRect(0, 0, this.w, this.h);
+      line(cx - r * 0.8, cy, cx - 34, cy, 1, '#dfe3cf'); line(cx + 34, cy, cx + r * 0.8, cy, 1, '#dfe3cf'); line(cx, cy + 34, cx, cy + r * 0.8, 1, '#dfe3cf'); for (let i = 1; i < 8; i++) { const k = 34 + i * r * 0.095; line(cx - k, cy - 5, cx - k, cy + 5, 1, '#dfe3cf'); line(cx + k, cy - 5, cx + k, cy + 5, 1, '#dfe3cf'); line(cx - (i % 2 ? 6 : 12), cy + k, cx + (i % 2 ? 6 : 12), cy + k, 1, '#dfe3cf'); }
+      g.font = '600 17px "Sofia Sans Extra Condensed Variable"'; g.fillStyle = '#dfe3cf'; g.fillText(rig.zoomLabel, cx + r * 0.72, cy - 12);
+    }
+    line(cx - 9, cy, cx - 3, cy); line(cx + 3, cy, cx + 9, cy); line(cx, cy - 9, cx, cy - 3); line(cx, cy + 3, cx, cy + 9);
+    // kruh rozptylu tam, kam opravdu míří hlaveň
+    _v.copy(gun.point).project(cam); if (_v.z > 1) return; const gx = (_v.x + 1) * cx, gy = (1 - _v.y) * cy, pxRad = this.h / 2 / Math.tan(cam.fov * Math.PI / 360), rr = Math.max(7, p.dispersion * pxRad * gun.dist / Math.max(1, cam.position.distanceTo(gun.point)));
+    const col = gun.chance == null ? '#f2eedd' : gun.chance > 0.8 ? '#8fce5a' : gun.chance > 0.2 ? '#f0c040' : '#e5533b';
+    for (const [w, s] of [[4.5, 'rgba(12,14,10,.5)'], [2, col]]) { g.lineWidth = w; g.strokeStyle = s; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(gx, gy, rr, i * Math.PI / 2 + 0.22, (i + 1) * Math.PI / 2 - 0.22); g.stroke(); } } g.fillStyle = col; g.beginPath(); g.arc(gx, gy, 2, 0, 7); g.fill();
+    // nabíjení
+    const rl = p.reload / p.config.gun.reload, R = Math.max(rr + 9, 26); if (rl > 0) { g.lineWidth = 5; g.strokeStyle = 'rgba(12,14,10,.5)'; g.beginPath(); g.arc(gx, gy, R, 0, 7); g.stroke(); g.lineWidth = 3; g.strokeStyle = '#f0c040'; g.beginPath(); g.arc(gx, gy, R, -Math.PI / 2, -Math.PI / 2 + (1 - rl) * Math.PI * 2); g.stroke(); }
+    const text = (s, x, y, c, al) => { g.textAlign = al; g.font = '650 19px "Sofia Sans Extra Condensed Variable"'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(12,14,10,.65)'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
+    text(rl > 0 ? `${p.reload.toFixed(1)} s` : tr('Nabito'), cx + 54, cy + 40, rl > 0 ? '#f0c040' : '#b8d98f', 'left'); text(p.config.gun.arc ? tr('{d} m, let {n} s', { d: Math.round(p.pos.distanceTo(gun.point)), n: (p.flight || 0).toFixed(1) }) : `${Math.round(aim.dist)} m`, cx - 54, cy + 40, '#f2eedd', 'right');
+  }
+  #marks(cam, p) {
+    for (const t of this.match.tanks) {
+      if (t === p) continue; let m = this.mk.get(t.id); if (!m) { const el = document.createElement('div'); el.className = `mark ${t.team === p.team ? 'ally' : 'foe'}`; el.innerHTML = '<span></span><i><b></b></i><small></small>'; el.children[0].textContent = tr(t.name); this.markers.append(el); this.mk.set(t.id, (m = { el, bar: $('b', el), d: $('small', el) })); }
+      _v.copy(t.pos); _v.y += t.config.dims.height + 1.7; const d = _v.distanceTo(cam.position); _v.project(cam); const vis = t.alive && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05 && (t.team === p.team || this.isSpotted(t)); if (vis !== m.vis) { m.el.style.display = vis ? '' : 'none'; m.vis = vis; } if (!vis) continue;
+      m.el.style.transform = `translate(${((_v.x + 1) / 2 * this.w).toFixed(1)}px,${((1 - _v.y) / 2 * this.h).toFixed(1)}px) translate(-50%,-100%)`; m.bar.style.transform = `scaleX(${t.hp / t.maxHp})`; const s = `${t.config.name.split(' ').pop()}, ${Math.round(d)} m`; if (m.s !== s) { m.d.textContent = s; m.s = s; }
+    }
+  }
+  /** Půdorys tanku: korba vůči pohledu, věž vůči korbě, barva podle stavu */
+  #silhouette(p, camYaw) {
+    const g = this.sil, d = p.config.dims, s = 15.5; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 220, 220); g.translate(110, 116); g.rotate(camYaw - p.yaw); const f = p.hp / p.maxHp, c = !p.alive ? '#55504a' : f < 0.35 ? '#d9583e' : f < 0.65 ? '#dfae3c' : '#b9c49a'; const w = d.width * s, l = d.length * s;
+    g.lineWidth = 2; g.strokeStyle = c; g.fillStyle = 'rgba(20,24,18,.6)'; const M = p.modules, red = '#e5533b'; for (const e of [-1, 1]) { const torn = M.track > 0 && e === -p.brokenSide; g.fillStyle = torn ? red : c; g.globalAlpha = torn ? 0.95 : 0.45; g.fillRect(e * w * 0.41 - w * 0.09, -l / 2, w * 0.18, l); g.globalAlpha = 1; } g.fillStyle = 'rgba(20,24,18,.55)'; g.beginPath(); g.moveTo(-w * 0.32, l / 2); g.lineTo(-w * 0.32, -l * 0.38); g.lineTo(-w * 0.18, -l / 2); g.lineTo(w * 0.18, -l / 2); g.lineTo(w * 0.32, -l * 0.38); g.lineTo(w * 0.32, l / 2); g.closePath(); g.fill(); g.stroke(); if (M.engine > 0) { g.fillStyle = red; g.fillRect(-w * 0.24, l * 0.24, w * 0.48, l * 0.2); }
+    const t = p.config.turret, h = p.config.hitbox.turret; g.translate(0, -t.pivot[2] * s); g.rotate(-p.turretYaw); g.fillStyle = c; g.globalAlpha = 0.85; g.beginPath(); g.ellipse(0, -(h.z || 0) * s, h.w * s * 0.46, h.l * s * 0.46, 0, 0, 7); g.fill(); g.globalAlpha = 1; if (M.gun > 0) g.fillStyle = red; g.fillRect(-2.5, -(p.config.gun.pivot[2] + p.config.gun.length) * s * 0.9, 5, p.config.gun.length * s * 0.9);
+  }
+  #minimap(p, camYaw) {
+    const g = this.mg, S = 440, f = this.match.world.field, X = (x) => (f.half - x) / f.size * S; g.drawImage(this.topo, 0, 0, S, S); g.strokeStyle = 'rgba(120,40,28,.8)'; g.setLineDash([7, 5]); g.lineWidth = 2; const e = X(f.playHalf); g.strokeRect(e, e, S - 2 * e, S - 2 * e); g.setLineDash([]);
+    const B = this.match.base; if (B) { const c = !B.open ? '#6b675a' : B.owner === 0 ? '#3f7a4a' : B.owner === 1 ? '#c93a24' : '#fdf8e6', r = B.r / f.size * S; g.beginPath(); g.arc(X(B.x), X(B.z), r, 0, 7); g.globalAlpha = 0.35; g.fillStyle = c; g.fill(); g.globalAlpha = 1; g.lineWidth = 3; g.strokeStyle = c; g.stroke(); if (B.points) { g.beginPath(); g.arc(X(B.x), X(B.z), r + 4, -Math.PI / 2, -Math.PI / 2 + B.points / 100 * Math.PI * 2); g.lineWidth = 5; g.stroke(); } }
+    const x = X(p.pos.x), y = X(p.pos.z); g.save(); g.translate(x, y); g.rotate(-camYaw); g.fillStyle = 'rgba(40,46,34,.2)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 105, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); g.fill(); g.restore();
+    const arrow = (t, c, r) => { g.save(); g.translate(X(t.pos.x), X(t.pos.z)); g.rotate(-t.yaw); g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.72, r * 0.8); g.lineTo(0, r * 0.4); g.lineTo(-r * 0.72, r * 0.8); g.closePath(); g.fillStyle = c; g.strokeStyle = '#1c1a14'; g.lineWidth = 2; g.fill(); g.stroke(); g.restore(); };
+    for (const t of this.match.tanks) { if (t === p) continue; if (!t.alive) { g.strokeStyle = '#3a342a'; g.lineWidth = 3; const a = X(t.pos.x), b = X(t.pos.z); g.beginPath(); g.moveTo(a - 5, b - 5); g.lineTo(a + 5, b + 5); g.moveTo(a + 5, b - 5); g.lineTo(a - 5, b + 5); g.stroke(); } else if (t.team === p.team) arrow(t, '#3f7a4a', 10); else if (this.isSpotted(t)) arrow(t, '#c93a24', 11); } arrow(p, '#fdf8e6', 13);
+  }
+}

@@ -1,0 +1,201 @@
+// Řídicí třída: stavy hry, vykreslovací smyčka a propojení simulace s grafikou, zvukem a UI.
+import * as THREE from 'three';
+import { Match, TICK } from './Match.js';
+import { LocalSession, OnlineSession } from '../multiplayer/Session.js';
+import { cleanUsername, loadUsername, saveUsername } from '../multiplayer/online.js';
+import { makeCommand, SHELLS } from '../tank/TankSim.js';
+import { Post } from '../utils/Post.js';
+import { Life } from '../environment/Life.js';
+import { Beacon } from '../environment/Beacon.js';
+import { applyCondition, pickCondition, airOf, CONDITIONS } from '../environment/conditions.js';
+import { KillCam } from '../camera/KillCam.js';
+import { Training, TRAINING, TRAINING_CREDITS } from './Training.js';
+import { BaseView } from '../environment/BaseView.js';
+import { buildMapData } from '../environment/MapData.js';
+import { getMap } from '../environment/maps/index.js';
+import { MapView } from '../environment/MapView.js';
+import { Effects } from '../environment/Effects.js';
+import { TankView, setTankDetail } from '../tank/TankView.js';
+import { ThirdPersonCamera } from '../camera/ThirdPersonCamera.js';
+import { AudioSystem } from '../audio/AudioSystem.js';
+import { Input } from './Input.js';
+import { Showroom } from './Showroom.js';
+import { Hud } from '../ui/Hud.js';
+import { Menu } from '../ui/Menu.js';
+import { drawTopoMap } from '../ui/mapCanvas.js';
+import { loadSettings, saveSettings } from './Settings.js';
+import { QUALITY, adaptScale } from '../utils/quality.js';
+import { Profile } from '../progress/Profile.js';
+import { TankThumbs } from './TankThumbs.js';
+import { clamp } from '../utils/math.js';
+import { setLang, tr, inline } from '../i18n.js';
+
+const frame = () => new Promise((r) => setTimeout(r, 30));
+
+export class Game {
+  constructor({ canvas, hud, menu, load }) {
+    this.canvas = canvas; this.loadEl = load; this.hudEl = hud; this.settings = loadSettings(); setLang(this.settings.lang); load.querySelector('span').textContent = tr('Načítám');
+    let store = null; try { store = window.localStorage; } catch { /* zakázané úložiště */ }
+    this.profile = new Profile(store); if (!this.profile.owns(this.settings.tank)) this.settings.tank = 'vosa'; this.username = loadUsername(); this.online = false; this.lobbyRoom = null;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 2200); this.rig = new ThirdPersonCamera(this.camera); this.audio = new AudioSystem(); this.audio.volume = this.settings.volume; this.input = new Input(canvas); this.hud = new Hud(hud); this.topo = new Map(); this.cmd = makeCommand(); this.aim = new THREE.Vector3(); this.state = 'menu';
+    this.menu = new Menu(menu, {
+      settings: this.settings, sound: (k) => { this.audio.unlock(); this.audio.click(k); }, change: (k, v) => this.change(k, v), mapCanvas: (id) => this.mapCanvas(id), onScreen: (n) => { this.showroom?.setScreen(n); if (n !== 'tanks') this.showTank(this.settings.tank); },
+      profile: this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id),
+      backup: () => this.profile.backup(), restore: (t) => { if (!this.profile.restore(t)) return false; if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); this.showTank(this.settings.tank); return true; },
+      setCamo: (id, c) => { const ok = this.profile.setCamo(id, c); if (ok) this.showTank(id); return ok; },
+      resetProgress: () => { this.profile.reset(); this.change('tank', 'vosa'); },
+      start: () => this.startMatch(), train: () => this.startMatch(true), resume: () => this.resume(), restart: () => this.online ? this.startOnline() : this.startMatch(!!this.training), quit: () => this.toMenu(), toBattle: () => { this.toMenu(); this.menu.open('battle'); }, garage: () => { this.toMenu(); this.menu.open('tanks'); },
+      username: () => this.username, setUsername: (n) => (this.username = saveUsername(n)), online: () => this.startOnline(), cancelOnline: () => this.cancelOnline(),
+    });
+    this.input.onUnlock = () => { if (this.state === 'play') this.pause(); };
+    addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (this.state === 'play') this.pause(); });
+    addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(); });
+    canvas.addEventListener('click', () => { if (this.state === 'play' && !this.input.active) this.input.lock(); });
+    menu.addEventListener('pointerdown', (e) => { if (this.state === 'menu' && !e.target.closest('button,section,.maps')) { this.showroom.drag = { x: e.clientX }; } });
+    addEventListener('pointermove', (e) => { const d = this.showroom?.drag; if (d) { this.showroom.yaw -= (e.clientX - d.x) * 0.006; d.x = e.clientX; } }); addEventListener('pointerup', () => { if (this.showroom) this.showroom.drag = null; });
+    this.resize();
+  }
+  async init() {
+    await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); this.menu.root_('main'); this.loadEl.hidden = true; this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
+  }
+  showTank(id) { this.showroom?.setTank(id, this.profile.camo(id)); }
+  mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }
+  change(k, v) { this.settings[k] = v; saveSettings(this.settings); if (k === 'volume') this.audio.setVolume(v); if (k === 'tank') this.showTank(v); if (k === 'fov') this.rig.baseFov = v; if (k === 'quality') this.resize(); if (k === 'lang') setLang(v); }
+  resize() { const q = QUALITY[this.settings.quality]; setTankDetail(q.post); if (this.showroom && this.showroom.rich !== !!q.post) { this.showroom.rich = !!q.post; this.showroom.key = null; this.showTank(this.settings.tank); } this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * Math.min(1, q.pixel) > q.pixel ? q.pixel : Math.min(devicePixelRatio, q.pixel)); this.renderer.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.hud?.resize(); this.redraw = true; }
+
+  /** Vykreslí scénu; na vysoké kvalitě se září a stíny v koutech */
+  draw(scene) {
+    if (QUALITY[this.settings.quality].post && this.settings.glow) { const u = !!QUALITY[this.settings.quality].ultra; if (this.post && this.post.ultra !== u) { this.post.dispose(); this.post = null; } if (!this.post) { this.post = new Post(this.renderer, u); this.adapt = null; } this.post.render(scene, this.camera, u ? this.airContext(scene) : null); this.drawn = this.post.info; } else { if (this.post) { this.post.dispose(); this.post = null; } this.renderer.render(scene, this.camera); this.drawn = this.renderer.info.render; }
+  }
+  /** Co potřebují efekty kvality Ultra o scéně vědět */
+  airContext(scene) {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.airT || now)); this.airT = now; const x = { time: now % 5000, dt, fog: scene.fog };
+    if (scene === this.showroom.scene) { const r = this.showroom.r; return { ...x, sky: this.showroom.sky, air: this.showroom.air, dof: { f: r, range: 4.2, k: 0.012 } }; }
+    const k = this.killcam, c = this.camera; return { ...x, sky: this.mapView.sky, air: this.air, me: this.match.player.pos, blur: this.settings.motion && this.state === 'play' && !this.rig.sniper && !k, rings: this.fx.rings, dof: k ? { f: c.position.distanceTo(k.b), range: 3.5, k: 0.014 * clamp((k.t - 1.4) / 1.4, 0, 1) + 1e-6 } : null };
+  }
+  // ---------- zápas ----------
+  /** training = výcvik s pevnou mapou, tankem a jasným počasím */
+  async startMatch(training = false) {
+    const T = training ? TRAINING : null, set = this.settings, s = T ? { ...set, map: T.map, tank: T.tank, enemies: 0, allies: 0, mode: 'training', weather: 'clear' } : set, def = applyCondition(getMap(s.map), pickCondition(s.weather)); this.audio.unlock(); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = T ? tr('Výcvik') : def.condition === 'clear' ? tr(def.name) : `${tr(def.name)}: ${inline(tr(CONDITIONS[def.condition].name))}`; this.loadEl.querySelector('span').textContent = tr('Připravuji bojiště'); this.loadEl.hidden = false;
+    const locking = this.input.lock(); await frame(); this.disposeMatch(); const q = QUALITY[s.quality], topo = this.mapCanvas(s.map); await frame();
+    const data = buildMapData(def); this.session = new LocalSession({ map: data, humans: [{ id: 'player', tank: s.tank, upgrades: T ? {} : this.profile.data.tanks[s.tank]?.up }], base: T ? T.base : undefined, enemies: s.enemies, allies: s.allies, mode: s.mode, difficulty: this.played = s.difficulty, seed: (Math.random() * 1e9) | 0 }); const m = this.match = this.session.match; this.training = null; if (T) { m.player.spawn(...T.start, m.world); this.training = new Training(m); this.trainYaw = null; }
+    this.scene = new THREE.Scene(); this.renderer.toneMappingExposure = def.look.exposure; this.mapView = new MapView(this.scene, this.renderer, data, q); await frame(); this.fx = new Effects(this.scene, data, q, this.mapView.trace, this.mapView.terrain); this.air = airOf(def, data.field); this.life = new Life(this.scene, data, this.fx, q); this.mapView.buildings.onShatter = (o, d) => { if (!this.fx) return; for (const t of [6, 13, 20]) this.fx.collapse({ x: o.x + d[0] * t, y: o.y - 1, z: o.z + d[1] * t }); this.audio.collapse(o); this.rig.shake = 0.7; }; this.baseView = m.base && new BaseView(this.scene, m.base, data.field); this.beacon = this.training && new Beacon(this.scene, data.field); this.beacon?.set(this.training.goal); this.bolt = def.look.fall === 'rain' ? 6 : 0; this.envI = this.scene.environmentIntensity; this.cmd.shell = 0; this.views = new Map(); let n = 101;
+    for (const t of m.tanks) { const v = new TankView(t.config, { number: String(t.team ? 300 + (n += 7) - 100 : (n += 3)), enemy: t.team !== m.player.team, camo: t.isHuman ? this.profile.camo(t.config.id) : null }); v.setGround(data); if (def.look.night) v.headlights(t.isHuman); this.scene.add(v.group); this.views.set(t.id, v); v.sync(t, 1, 0); }
+    this.camera.clearViewOffset(); this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); this.rig.baseFov = s.fov; this.rig.reset(m.player.yaw); this.rig.update(0.016, m.player, this.views.get(m.playerId), m.world); this.mapView.update(0.016, this.camera, this.rig.focus); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.draw(this.scene);
+    await Promise.race([this.audio.ready, new Promise((r) => setTimeout(r, 4000))]); // zvuky se dekódují při prvním kliknutí
+    this.hud.start(m, topo, this.training); this.hud.resize(); for (const t of m.tanks) this.audio.engine(t.id, t.config.sound); this.audio.ambient(def.id, def.condition, def.look.fall); this.audio.pause(false); this.gun = { point: new THREE.Vector3(), dist: 100, chance: null }; this.endT = 0; this.wasReload = 0; await locking; this.input.clear(); this.input.enabled = true; this.loadEl.hidden = true; this.hudEl.hidden = false; this.state = 'play'; this.last = performance.now();
+    if (!this.input.active) this.waitClick();
+  }
+  async startOnline() {
+    const name = cleanUsername(this.username);
+    if (name.length < 2) { this.menu.open('online'); return; }
+    this.disposeMatch(); this.audio.unlock(); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = tr('Online hra'); this.loadEl.querySelector('span').textContent = tr('Připojuji se k serveru'); this.loadEl.hidden = false;
+    try {
+      this.cancelOnline(false); const room = await OnlineSession.connect({ name, tank: this.settings.tank }); this.lobbyRoom = room;
+      if (room.state.phase === 'lobby') {
+        this.state = 'menu'; this.loadEl.hidden = true; this.#showLobby(room);
+        await new Promise((resolve, reject) => {
+          const onChange = () => { this.#showLobby(room); if (room.state.phase === 'running') { room.onStateChange.remove(onChange); resolve(); } };
+          room.onStateChange(onChange); room.onLeave.once(() => reject(new Error(tr('Spojení se serverem skončilo.')))); onChange();
+        });
+      }
+      await this.#bootOnline(room);
+    } catch (e) {
+      this.cancelOnline(); this.state = 'menu'; this.loadEl.hidden = true; this.menu.root_('online', { error: e.message || tr('Server není dostupný') });
+    }
+  }
+  #showLobby(room) {
+    const players = [...(room.state?.players?.values?.() || [])].map((p) => p.name);
+    this.menu.root_('lobby', { mapId: room.state.mapId, players });
+  }
+  async #bootOnline(room) {
+    const info = OnlineSession.createMatch(room), set = this.settings, def = getMap(info.mapId); this.online = true; this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = tr(def.name); this.loadEl.querySelector('span').textContent = tr('Připravuji bojiště'); this.loadEl.hidden = false;
+    const locking = this.input.lock(); await frame(); this.disposeMatch(); const q = QUALITY[set.quality], topo = this.mapCanvas(info.mapId); await frame();
+    const data = buildMapData(def); const match = new Match({ map: data, humans: info.humans, enemies: 0, allies: 0, mode: 'pvp', seed: info.seed }); this.session = new OnlineSession(room, match); this.lobbyRoom = null; const m = this.match = this.session.match; this.training = null;
+    this.scene = new THREE.Scene(); this.renderer.toneMappingExposure = def.look.exposure; this.mapView = new MapView(this.scene, this.renderer, data, q); await frame(); this.fx = new Effects(this.scene, data, q, this.mapView.trace, this.mapView.terrain); this.air = airOf(def, data.field); this.life = new Life(this.scene, data, this.fx, q); this.mapView.buildings.onShatter = (o, d) => { if (!this.fx) return; for (const t of [6, 13, 20]) this.fx.collapse({ x: o.x + d[0] * t, y: o.y - 1, z: o.z + d[1] * t }); this.audio.collapse(o); this.rig.shake = 0.7; }; this.baseView = null; this.beacon = null; this.bolt = 0; this.envI = this.scene.environmentIntensity; this.cmd.shell = 0; this.views = new Map(); let n = 101;
+    for (const t of m.tanks) { const v = new TankView(t.config, { number: String(t.team ? 300 + (n += 7) - 100 : (n += 3)), enemy: t.team !== m.player.team, camo: t.id === m.playerId ? this.profile.camo(t.config.id) : null }); v.setGround(data); this.scene.add(v.group); this.views.set(t.id, v); v.sync(t, 1, 0); }
+    this.camera.clearViewOffset(); this.camera.fov = set.fov; this.camera.updateProjectionMatrix(); this.rig.baseFov = set.fov; this.rig.reset(m.player.yaw); this.rig.update(0.016, m.player, this.views.get(m.playerId), m.world); this.mapView.update(0.016, this.camera, this.rig.focus); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.draw(this.scene);
+    await Promise.race([this.audio.ready, new Promise((r) => setTimeout(r, 4000))]);
+    this.hud.start(m, topo, this.training); this.hud.resize(); for (const t of m.tanks) this.audio.engine(t.id, t.config.sound); this.audio.ambient(def.id, def.condition, def.look.fall); this.audio.pause(false); this.gun = { point: new THREE.Vector3(), dist: 100, chance: null }; this.endT = 0; this.wasReload = 0; await locking; this.input.clear(); this.input.enabled = true; this.loadEl.hidden = true; this.hudEl.hidden = false; this.state = 'play'; this.last = performance.now();
+    if (!this.input.active) this.waitClick();
+  }
+  cancelOnline(toMenu = true) { if (this.lobbyRoom) { this.lobbyRoom.leave(); this.lobbyRoom = null; } if (toMenu) { this.state = 'menu'; this.menu.root_('main'); } }
+  /** Prohlížeč vyžaduje pro uzamčení myši kliknutí */
+  waitClick() { this.state = 'wait'; this.redraw = true; this.menu.root_('ready'); this.menu.root.onclick = async () => { this.menu.root.onclick = null; await this.input.lock(); if (this.input.active) { this.menu.hide(); this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); } else this.waitClick(); }; }
+  pause() { this.state = 'pause'; this.input.release(); this.audio.pause(true); this.menu.root_('pause'); }
+  async resume() { await this.input.lock(); this.menu.hide(); if (!this.input.active) { this.waitClick(); return; } this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); }
+  finish() {
+    if (this.training) { this.state = 'result'; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(true); this.menu.root_('trained', this.profile.finishTraining(TRAINING_CREDITS)); return; }
+    this.endKillCam(); this.state = 'result'; this.input.enabled = false; this.input.release(); const m = this.match; this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(m.state === 'won'); const reward = this.profile.reward(m.player.config.id, { stats: m.player.stats, state: m.state, reason: m.reason, hp: m.player.alive ? m.player.hp / m.player.maxHp : 0, difficulty: this.played }); this.menu.root_('result', { reward, tank: m.player.config, state: m.state, reason: m.reason, stats: m.player.stats, time: m.time, kills: m.player.stats.kills, foes: m.tanks.filter((t) => t.team === 1).length }); }
+  startKillCam() {
+    const p = this.match.player, d = p.death; if (!d || d.splash || d.arc || d.from.distanceTo(d.pos) < 6) return false;
+    d.dir = d.pos.clone().sub(d.from).normalize(); this.fx.clearSmoke(); this.killcam = new KillCam(this.scene, this.match.world, { ...d, pen: d.shell === 'ap' }, p, this.views.get(p.id), this.profile.camo(p.config.id)); return true;
+  }
+  endKillCam() { this.killcam?.dispose(); this.killcam = null; this.hud.kill(null); }
+  toMenu() { this.cancelOnline(false); this.disposeMatch(); this.online = false; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.renderer.toneMappingExposure = 0.95; this.state = 'menu'; this.menu.root_('main'); }
+  disposeMatch() {
+    if (!this.match) return; this.session?.dispose(); this.audio.stopAll(); this.views.forEach((v) => v.dispose()); this.mapView.dispose(); this.baseView?.dispose(); this.baseView = null; this.beacon?.dispose(); this.beacon = null; this.endKillCam(); this.fx.dispose(); this.life.dispose(); const keep = new Set();
+    this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !keep.has(o.geometry)) { keep.add(o.geometry); o.geometry.dispose(); } }); this.renderer.renderLists.dispose(); this.scene = this.match = this.session = null;
+  }
+
+  // ---------- smyčka ----------
+  tick(now) {
+    const dt = clamp((now - this.last) / 1000, 0, 0.1); this.last = now; this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 0.5) { this.fps = Math.round(this.fpsN / this.fpsT); this.fpsN = this.fpsT = 0; if (this.post && this.state === 'play') this.post.scale = adaptScale(this.adapt ||= { scale: 1 }, this.fps); }
+    if (this.state === 'menu') { this.showroom.update(dt, innerWidth / innerHeight); this.draw(this.showroom.scene); } else if (this.scene && this.state !== 'load') { if (this.state === 'play') this.play(dt); else if (this.state === 'result') this.render(dt * 0.4, true); else if (this.redraw) { this.redraw = false; this.draw(this.scene); } } // v pauze stačí poslední snímek
+  }
+  play(dt) {
+    const I = this.input, K = I.keys, m = this.match, p = m.player, c = this.cmd; I.edge(dt); const i = I.take(); this.rig.look(i.dx, i.dy, this.settings.sensitivity, this.settings.invertY); if (i.wheel) this.rig.wheel(Math.sign(i.wheel)); if ((i.pressed.has('ShiftLeft') || i.pressed.has('Mouse2')) && p.alive) this.rig.toggleSniper();
+    const ax = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); c.throttle = ax('KeyW', 'ArrowUp') - ax('KeyS', 'ArrowDown'); c.steer = ax('KeyA', 'ArrowLeft') - ax('KeyD', 'ArrowRight'); c.brake = K.has('Space'); c.fire = I.fire || !!i.clicked; c.repair = i.pressed.has('KeyR'); if (i.pressed.has('Digit1') || i.pressed.has('Numpad1')) c.shell = 0; if (i.pressed.has('Digit2') || i.pressed.has('Numpad2')) c.shell = 1; c.aim = this.aim; this.session.sendCommand(c); this.session.update(dt); this.render(dt, false);
+    if (this.wasReload > 0 && p.reload <= 0 && p.alive) this.audio.reloaded(); this.wasReload = p.reload; if (m.state !== 'running') {
+      const was = this.endT; this.endT += dt; if (this.rig.sniper) this.rig.toggleSniper();
+      // porážka: po chvíli záběr na střelce a vysvětlení, co se stalo
+      if (m.reason === 'dead' && was < 1.3 && this.endT >= 1.3) { this.startKillCam(); if (p.death) this.hud.kill(p.death, m); this.deathT = this.killcam || p.death ? 1.3 + (this.killcam ? 6.5 : 5) : 3.2; }
+      const skip = this.endT > 2.2 && (i.clicked || i.pressed.has('Space') || i.pressed.has('Enter')); if (skip || this.endT > (m.reason === 'dead' ? this.deathT || 3.2 : this.training ? 1.6 : 3.2)) this.finish();
+    }
+  }
+  render(dt, quiet) {
+    const m = this.match, p = m.player, cam = this.camera, a = this.session.alpha; if (quiet) { for (const t of m.tanks) { t.speed = 0; } }
+    for (const t of m.tanks) this.views.get(t.id).sync(t, a, dt); const pv = this.views.get(p.id); this.rig.update(dt, p, pv, m.world); this.killcam?.update(dt, cam); if (!this.killcam) pv.setVisible(!this.rig.sniper || this.rig.sky); if (!quiet) for (const t of m.tanks) if (t.team !== p.team) this.views.get(t.id).setVisible(!this.rig.sky || !t.alive || this.hud.isSpotted(t)); if (!quiet) { this.rig.aimPoint(m, p, this.aim); this.traceGun(p); }
+    this.lis ||= { r: new THREE.Vector3() }; this.lis.r.set(1, 0, 0).applyQuaternion(cam.quaternion); if (!quiet) this.audio.listener(cam.position, this.lis.r); this.events();
+    for (const t of m.tanks) { const d = t.pos.distanceTo(cam.position); if (!quiet) { this.fx.tankTrail(t, dt, d); if (d < 220) this.fx.trackMarks(t, this.views.get(t.id).bp.gear); this.audio.updateEngine(t.id, t, t.pos, t === p, t === p ? Math.abs(this.cmd.throttle) : Math.min(1, Math.abs(t.speed) / 4)); if (d < 160) this.fx.damaged(t, dt); } }
+    for (const v of this.views.values()) if (v.dead) { // odhozená věž kouří, dokud nedopadne
+      const w = this.lis.r; if (v.fly?.far) { v.turret.getWorldPosition(w); this.fx.smoke(w.x, w.y, w.z, 1, { tone: 0.12, s0: 0.8, s1: 2.6, life: 1.6, a: 0.6, spread: 0.2, up: 0.4 }); this.fx.flames(w.x, w.y, w.z, 0.4, 0.7); } else if (v.landed && !v.landed.done) { v.landed.done = true; const q = v.landed.pos; this.fx.dirt(q.x, q.y - 0.5, q.z, 14, { up: 2.2, v: 3.4, s1: 3, a: 0.6 }); this.fx.sparks(q.x, q.y - 0.4, q.z, 10, { x: 0, y: 1, z: 0 }, 6); } }
+    this.baseView?.update(dt);
+    if (this.bolt) { this.bolt -= dt; if (this.bolt < 0.16) this.scene.environmentIntensity = this.envI * (this.bolt > 0.1 || (this.bolt < 0.06 && this.bolt > 0) ? 4.5 : 1); if (this.bolt <= 0) { this.scene.environmentIntensity = this.envI; this.bolt = 9 + Math.random() * 16; if (!quiet) this.audio.thunder(); } } // blesk a hrom
+    this.mapView.vegetation.flatten(m.tanks.filter((t) => t.alive && t.modules.track > 0).sort((x, y) => x.pos.distanceToSquared(cam.position) - y.pos.distanceToSquared(cam.position)).slice(0, 4).map((t) => { const l = t.config.dims.length * 0.42 + 2, w = t.brokenSide * t.config.dims.width * 0.4, s = Math.sin(t.yaw), c = Math.cos(t.yaw); return { x: t.pos.x - s * l + c * w, z: t.pos.z - c * l - s * w, r: 2.9 }; }));
+    this.life.update(dt, cam.position); this.fx.update(dt, cam.position, m.projectiles, a); this.focus ||= new THREE.Vector3(); this.focus.copy(this.rig.focus).addScaledVector(this.rig.dir, this.rig.sniper ? Math.min(this.rig.aimDist || 60, 140) : 28); this.focus.y = this.rig.focus.y; if (this.killcam) this.focus.copy(this.killcam.b); if (this.rig.sky) this.focus.copy(this.rig.target); this.mapView.update(dt, cam, this.focus); this.mapView.vegetation.setGrassVisible(!this.rig.sniper || this.rig.zoom < 2);
+    this.beacon?.update(dt, p.pos); if (!quiet) this.hud.update(dt, { cam, rig: this.rig, aim: { dist: this.rig.aimDist }, gun: this.gun, fps: this.settings.fps ? `${this.fps || 0} fps, ${this.drawn?.calls ?? 0} volání, ${Math.round((this.drawn?.triangles ?? 0) / 1000)} tis. trojúhelníků` : '' }); this.draw(this.scene);
+  }
+  train(events) {
+    const T = this.training, y = this.rig.yaw; if (this.trainYaw != null) T.look(Math.atan2(Math.sin(y - this.trainYaw), Math.cos(y - this.trainYaw))); this.trainYaw = y;
+    if (T.update(TICK, events)) { this.audio.click('start'); this.beacon.set(T.goal); } this.hud.task(T);
+  }
+  /** Kam skutečně míří hlaveň: balistická dráha + odhad průstřelu */
+  traceGun(p) {
+    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12; g.chance = null; g.under = null;
+    for (let i = 0; i < (p.config.gun.arc ? 110 : 22); i++) {
+      v.y -= p.shellGravity * dt * (i ? 1 : 0.5); const l = v.length() * dt; d.copy(v).normalize(); const h = m.world.collision.raycast(o, d, l, { trees: 'ignore', step: 2 }); let t = h.type ? h.t : Infinity, hit = null; for (const k of m.tanks) { if (k === p || k.pos.distanceToSquared(o) > (l + 9) ** 2) continue; const q = k.intersect(o, d, Math.min(l, t)); if (q && q.t < t) { t = q.t; hit = { k, q }; } }
+      if (t < Infinity) { o.addScaledVector(d, t); if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; } o.addScaledVector(d, l);
+    } g.point.copy(o); g.dist = start.distanceTo(o);
+  }
+  events() {
+    const m = this.match, me = m.playerId, fx = this.fx, au = this.audio, list = m.drain();
+    if (this.training && this.state === 'play') this.train(list);
+    for (const e of list) {
+      if (e.type === 'shot') { const v = this.views.get(e.id), t = m.byId.get(e.id), own = e.id === me; v.shotImpulse(t.turretYaw); if (!own || !this.rig.sniper || this.rig.sky) fx.shot(e.pos, e.dir, clamp(t.config.gun.damage / 260, 0.55, 1.35)); else fx.smoke(e.pos.x + e.dir.x * 2, e.pos.y - 0.4, e.pos.z + e.dir.z * 2, 5, { vx: e.dir.x * 9, vz: e.dir.z * 9, tone: 0.7, a: 0.25, life: 0.8, s1: 2.5 }); au.shot(e.pos, t.config.sound.shot, own); const d = e.pos.distanceTo(this.camera.position); this.rig.shake = Math.max(this.rig.shake, own ? 0.75 : clamp(0.8 - d / 50, 0, 0.6)); }
+      else if (e.type === 'blast') { fx.blast(e.pos, e.radius); au.explosion(e.pos); this.rig.shake = Math.max(this.rig.shake, clamp(0.9 - e.pos.distanceTo(this.camera.position) / 70, 0, 0.8)); }
+      else if (e.type === 'impact' && e.result === 'splash') { this.hud.onImpact(e); this.views.get(e.target).hit(1.4); if (e.target === me) this.rig.shake = 1; }
+      else if (e.type === 'impact') { fx.impact(e); au.impact(e, e.target === me); this.hud.onImpact(e); if (e.target) this.views.get(e.target).mark(e); if (e.target) this.views.get(e.target).hit(e.result === 'pen' ? 1.1 : 0.7); if (e.target === me) this.rig.shake = 1; }
+      else if (e.type === 'destroyed') { const t = m.byId.get(e.id); this.views.get(e.id).destroy(); fx.explode(t.pos.x, t.pos.y, t.pos.z); au.explosion(t.pos); this.hud.onDestroyed(e); this.rig.shake = Math.max(this.rig.shake, clamp(1.2 - t.pos.distanceTo(this.camera.position) / 60, 0, 1)); if (e.id === me && this.rig.sniper) this.rig.toggleSniper(); }
+      else if (e.type === 'break') { if (e.what === 'tree') { this.mapView.vegetation.fell(e.ref, e.dx, e.dz); fx.broken('tree', e); au.crash(e, true); } else { const t = this.mapView.buildings.remove(e.ref, e.part, e.stub, e.dx, e.dz); if (t) { fx.broken(t, e); au.crash(e, false); } } }
+      else if (e.type === 'collapse') { this.mapView.buildings.collapse(e.ref); fx.collapse(e.pos); au.collapse(e.pos); this.rig.shake = Math.max(this.rig.shake, clamp(1 - Math.hypot(e.pos.x - this.camera.position.x, e.pos.z - this.camera.position.z) / 70, 0, 0.8)); }
+      else if (e.type === 'burst') { fx.flash(e.pos.x, e.pos.y, e.pos.z, 2.4, 0.09, 50); fx.fireball(e.pos.x, e.pos.y, e.pos.z, 7, 0.9); fx.smoke(e.pos.x, e.pos.y, e.pos.z, 8, { tone: 0.2, s1: 3.4, life: 1.6 }); au.burst(e.pos); }
+      else if (e.type === 'module') { this.hud.onModule(e); if (e.on && e.id === me) au.broken(); }
+      else if (e.type === 'base') { this.hud.onBase(e); if (e.what === 'open' || e.team === 1) au.click('start'); }
+      else if (e.type === 'repair' && e.id === me) au.repair();
+    }
+  }
+}

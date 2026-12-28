@@ -1,0 +1,79 @@
+// Kamera za tankem + zaměřovač (přiblížený pohled z děla).
+import * as THREE from 'three';
+import { clamp, damp } from '../utils/math.js';
+
+const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3();
+const FOVS = [26, 13, 6.5];
+
+export class ThirdPersonCamera {
+  constructor(camera) {
+    this.camera = camera; this.yaw = 0; this.pitch = -0.12; this.dist = 13; this.smoothDist = 13; this.sniper = false; this.zoom = 0;
+    this.focus = new THREE.Vector3(); this.shake = 0; this.baseFov = 55; this.first = true; this.dir = new THREE.Vector3(0, 0, 1);
+  }
+  reset(yaw) { this.yaw = yaw; this.pitch = -0.1; this.dist = 13; this.sniper = false; this.first = true; this.shake = 0; }
+  look(dx, dy, sens, invert) {
+    if (this.sky) { // dělostřelecký pohled: myš posouvá bod na mapě
+      const k = this.height * 0.0017 * sens, s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = dy * (invert ? -1 : 1);
+      this.target.x += -c * dx * k - s * v * k; this.target.z += s * dx * k - c * v * k; return;
+    }
+    const k = 0.0022 * sens * (this.sniper ? FOVS[this.zoom] / 55 : 1);
+    this.yaw -= dx * k; this.pitch = clamp(this.pitch - dy * k * (invert ? -1 : 1), this.sniper ? -0.4 : -0.95, 0.42);
+  }
+  /** Kolečko: přiblížení až do zaměřovače a zpět */
+  wheel(s) {
+    if (this.sky) { const h = this.height + s * 14; if (h < 35) this.toggleSniper(); else this.height = Math.min(h, 135); return; }
+    if (this.sniper) { const z = this.zoom - s; if (z < 0) this.toggleSniper(); else this.zoom = Math.min(z, FOVS.length - 1); return; }
+    const d = this.dist + s * 1.8; if (d < 6.5) { this.dist = 6.5; this.toggleSniper(); } else this.dist = Math.min(d, 24);
+  }
+  toggleSniper() {
+    this.sniper = !this.sniper; this.zoom = 0;
+    if (this.gunner && this.sniper) { this.height = 80; const d = Math.max(60, Math.min(this.aimDist || 120, 260)); this.target = new THREE.Vector3(this.focus.x + Math.sin(this.yaw) * d, 0, this.focus.z + Math.cos(this.yaw) * d); }
+    else if (this.gunner && this.target) { this.yaw = Math.atan2(this.target.x - this.focus.x, this.target.z - this.focus.z); this.pitch = -0.1; }
+  }
+  /** Pohled shora, který má jen dělostřelectvo */
+  get sky() { return this.sniper && this.gunner; }
+  get zoomLabel() { return this.sniper && !this.sky ? `${Math.round(55 / FOVS[this.zoom])}×` : ''; }
+
+  update(dt, sim, view, world) {
+    this.gunner = !!sim.config.gun.arc;
+    this.dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    const cam = this.camera, dims = sim.config.dims, g = view.group.position;
+    // střed sledování: vodorovně těsně, svisle měkce – nerovnosti neházejí obrazem
+    if (this.first) { this.focus.copy(g); this.first = false; }
+    this.focus.x = damp(this.focus.x, g.x, 26, dt); this.focus.z = damp(this.focus.z, g.z, 26, dt); this.focus.y = damp(this.focus.y, g.y, 9, dt);
+    this.shake = Math.max(0, this.shake - dt * 2.6);
+    const sh = this.shake ** 2 * 0.35;
+    let fov = this.baseFov;
+    if (this.sky) {
+      const T = this.target, l = world.field.playHalf; T.x = clamp(T.x, -l, l); T.z = clamp(T.z, -l, l); T.y = damp(T.y, world.field.heightAt(T.x, T.z), 8, dt);
+      const back = this.height * 0.42; cam.position.set(T.x - Math.sin(this.yaw) * back, T.y + this.height, T.z - Math.cos(this.yaw) * back); this.dir.copy(T).sub(cam.position).normalize();
+    } else if (this.sniper) {
+      view.gun.getWorldPosition(_p); _p.y += 0.32; cam.position.copy(_p); fov = FOVS[this.zoom];
+      const h = world.field.heightAt(_p.x, _p.z) + 0.8; if (cam.position.y < h) cam.position.y = h;
+    } else {
+      _t.copy(this.focus); _t.y += dims.height + 1.35;
+      _d.copy(this.dir).negate();
+      const hit = world.collision.raycast(_t, _d, this.dist + 0.6, { trees: 'ignore', step: 0.6 });
+      const want = hit.type ? Math.max(1.5, hit.t - 0.6) : this.dist;
+      this.smoothDist = want < this.smoothDist ? damp(this.smoothDist, want, 22, dt) : damp(this.smoothDist, want, 5, dt);
+      cam.position.copy(_t).addScaledVector(_d, this.smoothDist);
+      const h = world.field.heightAt(cam.position.x, cam.position.z) + 0.7; if (cam.position.y < h) cam.position.y = h;
+      // když nás zeď přitlačí k tanku, zvedneme kameru, aby nebyla uvnitř modelu
+      if (this.smoothDist < 6) cam.position.y += (6 - this.smoothDist) * 0.25;
+    }
+    if (sh > 0) { cam.position.x += (Math.random() - 0.5) * sh; cam.position.y += (Math.random() - 0.5) * sh; }
+    cam.lookAt(_t.copy(cam.position).add(this.dir));
+    const f = damp(cam.fov, fov, 16, dt); if (Math.abs(f - cam.fov) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld();
+  }
+
+  /** Bod ve světě pod středem obrazovky */
+  aimPoint(match, self, out) {
+    const skip = this.sniper ? 0.5 : this.smoothDist * 0.95; _p.copy(this.camera.position).addScaledVector(this.dir, skip);
+    const hit = match.world.collision.raycast(_p, this.dir, 700, { trees: 'ignore', step: 1.2 }); let t = hit.t; this.under = null;
+    for (const o of match.tanks) { if (o === self) continue; const h = o.intersect(_p, this.dir, t); if (h && h.t < t) { t = h.t; this.under = o; } }
+    if (!hit.type && !this.under) t = 400;
+    this.aimDist = t + skip;
+    return out.copy(_p).addScaledVector(this.dir, t);
+  }
+}

@@ -1,0 +1,5 @@
+// Nastavení a poslední volby, uložené v prohlížeči.
+const KEY = 'tankbattle.settings.v1'; // původní název hry; neměnit, jinak hráči přijdou o uložená data
+export const DEFAULTS = { quality: 'medium', sensitivity: 1, volume: 0.7, invertY: false, fov: 55, fps: false, glow: true, motion: true, tank: 'vosa', map: 'udoli', enemies: 4, allies: 2, difficulty: 'recruit', mode: 'base', weather: 'random', lang: 'auto' };
+export function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; } }
+export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* úložiště nemusí být dostupné */ } }
