@@ -32,7 +32,12 @@ export class Post {
     this.mBlur = new THREE.ShaderMaterial({ uniforms: { ...U, tA: { value: this.ao.texture } }, vertexShader: vert, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vU; uniform vec2 uPx; uniform sampler2D tA; ${DEPTH}
       void main(){ float z=vz(vU), s=0., w=0.; for(int x=-2;x<2;x++) for(int y=-2;y<2;y++){ vec2 u=vU+(vec2(x,y)+.5)*uPx; float k=max(0.,1.-abs(vz(u)-z)/(.25+z*.02))+.001; s+=texture2D(tA,u).r*k; w+=k; } gl_FragColor=vec4(vec3(s/w),1.); }` });
     this.mOut = new THREE.ShaderMaterial({ uniforms: { tC: { value: this.main.texture }, tA: { value: this.ao2.texture } }, vertexShader: vert, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vU; uniform sampler2D tC,tA;
-      void main(){ vec3 c=texture2D(tC,vU).rgb; ${ultra ? 'float gy=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(gy),c,1.1),0.); c=mix(c,c*c*(3.-2.*min(c,vec3(1.))),.12*step(gy,1.));' : ''} float q=length(vU-.5); c*=1.-smoothstep(.45,.95,q)*.28; gl_FragColor=vec4(c,1.);
+      vec3 sq(vec3 c){ return c/(1.+c); }
+      void main(){ vec3 c=texture2D(tC,vU).rgb;
+        { // doostření: zvýrazní drobnosti, ale nepřekročí okolní jas, takže kolem hran nejsou lemy
+          vec2 px=1./vec2(textureSize(tC,0)); vec3 m=sq(c), a=sq(texture2D(tC,vU+vec2(px.x,0.)).rgb), b=sq(texture2D(tC,vU-vec2(px.x,0.)).rgb), d=sq(texture2D(tC,vU+vec2(0.,px.y)).rgb), e=sq(texture2D(tC,vU-vec2(0.,px.y)).rgb);
+          vec3 lo=min(m,min(min(a,b),min(d,e))), hi=max(m,max(max(a,b),max(d,e))); m=clamp(m+(m-(a+b+d+e)*.25)*.75,lo,hi); c=m/max(1.-m,1e-3); }
+        ${ultra ? 'float gy=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(gy),c,1.1),0.); c=mix(c,c*c*(3.-2.*min(c,vec3(1.))),.12*step(gy,1.));' : ''} float q=length(vU-.5); c*=1.-smoothstep(.45,.95,q)*.28; gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
@@ -88,6 +93,8 @@ export class Post {
     let n = 0; const v = new THREE.Vector3(), q = new THREE.Vector3(); for (const w of x.rings || []) { if (n > 2) break; v.copy(w.pos).applyMatrix4(camera.matrixWorldInverse); if (v.z > -1) continue; const R = w.r / -v.z / Math.tan(camera.fov * Math.PI / 360) / 2; q.copy(w.pos).project(camera); L.uRing.value[n++].set(q.x / 2 + 0.5, q.y / 2 + 0.5, R, w.a); on = true; } for (; n < 3; n++) L.uRing.value[n].set(0, 0, 0, 0);
     if (on) this.#pass(this.mLens, this.lens); W.uPVP.value.copy(W.uVP.value); this.had = (this.had || new THREE.Vector3()).copy(W.uCam.value); return on ? this.lens : this.mix;
   }
+  /** Nejvýš 1,5násobek rozlišení a nejvýš tolik bodů, kolik má obraz 4K */
+  get maxScale() { const s = this.r.getDrawingBufferSize(this.size); return Math.max(1, Math.floor(Math.min(1.5, Math.sqrt(8.3e6 / (s.x * s.y))) * 10) / 10); }
   #resize() {
     const s = this.r.getDrawingBufferSize(this.size); if (this.scale !== 1) s.multiplyScalar(this.scale).floor(); if (this.main.width === s.x && this.main.height === s.y) return;
     this.main.setSize(s.x, s.y); this.flat.setSize(s.x, s.y); const w = Math.max(1, s.x >> 1), h = Math.max(1, s.y >> 1); this.ao.setSize(w, h); this.ao2.setSize(w, h); this.bloom.setSize(w, h); this.U.uPx.value.set(1 / w, 1 / h); if (this.ultra) { this.vol.setSize(w, h); this.vol2.setSize(w, h); this.mix.setSize(s.x, s.y); this.lens.setSize(s.x, s.y); }

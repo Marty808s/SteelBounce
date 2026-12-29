@@ -56,7 +56,7 @@ test('každý tank: úplná konfigurace a vlastní model', async () => {
   const { MODELS } = await import('../src/tank/models/index.js'); const { Kit } = await import('../src/tank/kit.js'); const sizes = new Set();
   for (const c of TANKS) {
     const m = MODELS[c.id]; assert.ok(m?.build && m.paint, c.id); const k = new Kit(c), g = m.build(k), parts = k.finish();
-    for (const n of ['hull', 'turret', 'gun', 'barrel']) assert.ok(parts[n], `${c.id} ${n}`); let n = 0; for (const q of Object.values(parts)) for (const geo of Object.values(q)) n += geo.attributes.position.count;
+    for (const n of ['hull', 'turret', 'gun', 'barrel']) assert.ok(parts[n], `${c.id} ${n}`); let n = 0; for (const q of Object.values(parts)) for (const geo of Object.values(q)) for (const v of geo.attributes.position.array) n += Math.round(Math.abs(v) * 1000);
     assert.ok(!sizes.has(n), `${c.id} má stejný model jako jiný tank`); sizes.add(n); assert.ok(g.wheels.length >= 5);
     for (const v of [c.stats.hp, c.stats.speed, c.gun.damage, c.gun.reload, c.armor.hull.front, c.hitbox.hull.h]) assert.ok(v > 0, c.id);
     assert.ok(g.trackX * 2 + g.trackWidth < c.dims.width + 0.25, `${c.id} pásy širší než korba`);

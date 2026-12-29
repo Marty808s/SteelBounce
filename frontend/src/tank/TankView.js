@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { dress } from './dress.js';
 import { MODELS } from './models/index.js';
+import { wrapDecal } from './decals.js';
 import { wheelGeometry, linkGeometry, trackPath, trackLift } from './runningGear.js';
 import { camoTile, canvasTexture } from '../utils/textures.js';
 import { damp, lerpAngle, lerp, clamp } from '../utils/math.js';
@@ -46,6 +47,8 @@ function weather(mat, uni, hasH) {
         // odřené hrany až na kov, kolem nich tmavší podklad
         float ed = min(min(vE.x,vE.y),vE.z), en = n3(vL*17.)*.6+n3(vL*43.)*.4; gEdge = smoothstep(.026,.002, ed+(1.-en)*.05-.004); float pr = smoothstep(.05,.012, ed+(1.-en)*.05);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.45+vec3(.03,.022,.016), pr*.55); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36,.35,.33)*(.7+en*.5), gEdge*.85);
+        // drobná kresba laku zblízka: zrno, škrábance; v dálce zmizí, aby neblikala
+        { float px = length(fwidth(vL)), near = smoothstep(.03,.006,px); if (near > 0.) { float g1 = n3(vL*70.), g2 = n3(vL*vec3(24.,170.,24.)), g3 = n3(vL*31.+7.); diffuseColor.rgb *= 1. + near*((g1-.5)*.16 + (g2-.5)*.1*step(.5,g3)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.55, near*smoothstep(.8,.86,n3(vL*vec3(9.,9.,9.)+3.)*.55+g1*.45)); } }
         // bláto přibývá odspodu podle toho, kudy tank jezdí
         float mh = vH + (nn-.5)*1.3; gMud = smoothstep(1.2+uDirt*1.25, .1+uDirt*.75, mh) * (.6+.36*uDirt); float spl = smoothstep(.62,.7, n3(vL*11.+3.)+uDirt*.22-vH*.07)*uDirt; gMud = max(gMud, spl*.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, uMud*(.5+nn*.65)*(1.-uWet*.35), gMud); diffuseColor.rgb *= 1.-uWet*.22; gN = nn;
@@ -126,9 +129,8 @@ export class TankView {
     const mat = this.decalMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
     const starMat = this.bp.decals.some((d) => d.kind === 'star') ? (this.starMat = new THREE.MeshStandardMaterial({ map: starTexture(), transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false })) : null;
     for (const d of this.bp.decals) {
-      const m = new THREE.Mesh(d.geo ||= new THREE.PlaneGeometry(d.size * (d.kind === 'star' ? 1 : 1.7), d.size * (d.kind === 'star' ? 1 : 0.85)), d.kind === 'star' ? starMat : mat);
-      m.position.set(d.x, d.y, d.z); m.rotation.set(-d.tilt * Math.PI / 180, d.ry * Math.PI / 180, 0, 'YXZ'); m.receiveShadow = true;
-      m.translateZ(0.03); nodes[d.node].add(m);
+      const m = new THREE.Mesh(d.geo ||= wrapDecal([this.bp.nodes[d.node].paint || this.bp.nodes[d.node].metal], Object.values(this.bp.nodes[d.node]), d), d.kind === 'star' ? starMat : mat);
+      m.receiveShadow = true; nodes[d.node].add(m);
     }
   }
 

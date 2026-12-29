@@ -52,10 +52,10 @@ export function dress(k, gear) {
     ['clanky', 0.36, 0.66, 0.09, (x, y, z) => { for (let i = 0; i < 4; i++) { k.metal('hull', at(box(0.33, 0.045, 0.145, 0.01), x, y + 0.028, z - 0.24 + i * 0.16), C.track); k.metal('hull', at(box(0.31, 0.04, 0.035, 0.008), x, y + 0.062, z - 0.24 + i * 0.16), C.track); } k.metal('hull', at(box(0.03, 0.014, 0.66, 0.004), x, y + 0.088, z), '#33322c'); }],
     ['tram', 0.2, 1.7, 0.2, (x, y, z) => { k.metal('hull', at(cyl(0.085, 0.075, 1.62, 'z', 11), x, y + 0.085, z), '#6d5237'); for (const o of [-0.5, 0.5]) k.metal('hull', at(ring(0.092, 0.01, 'z', 14), x, y + 0.085, z + o), '#2c2b27'); }],
     ['bedna', 0.36, 0.56, 0.24, (x, y, z) => { k.paint('hull', at(box(0.34, 0.2, 0.52, 0.015), x, y + 0.1, z), '#c9c2ae'); k.paint('hull', at(box(0.355, 0.025, 0.535, 0.006), x, y + 0.2, z)); for (const o of [-0.15, 0.15]) k.metal('hull', at(box(0.36, 0.05, 0.025, 0.004), x, y + 0.16, z + o), '#33322c'); }],
-    ['kanystr', 0.2, 0.42, 0.48, (x, y, z) => { k.paint('hull', at(box(0.16, 0.42, 0.34, 0.03), x, y + 0.21, z), '#b9b6a2'); k.metal('hull', at(box(0.03, 0.03, 0.2, 0.008), x, y + 0.45, z), '#3b3a34'); }],
+    ['kanystr', 0.37, 0.52, 0.18, (x, y, z) => k.canFlat('hull', x, y, z), true], // jen vzadu
     ['kladivo', 0.16, 0.8, 0.09, (x, y, z) => { k.metal('hull', at(cyl(0.016, 0.018, 0.74, 'z', 7), x, y + 0.04, z), C.wood); k.metal('hull', at(box(0.15, 0.065, 0.065, 0.01), x, y + 0.04, z + 0.34), '#47463f'); strap(x, y, z - 0.1, 0.09); }],
   ].map((q) => [rnd(), q]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
   const W = cfg.dims.width / 2, LZ = cfg.dims.length / 2; let n = 0;
-  for (const [, w, l, h, make] of items) { if (n > 7) break; const first = rnd() < 0.5 ? 1 : -1; let ok = false; for (let q = 0.04; q < W * 0.75 && !ok; q += 0.05) for (const s of [first, -first]) { if (ok) break; for (let t = 0; t < LZ * 1.7 && !ok; t += 0.1) for (const zz of [t, -t]) { const x = s * (W - q - w / 2), y = fit(x, zz, w, l, h); if (y != null) { make(x, y, zz); ok = true; n++; break; } } } }
+  for (const [, w, l, h, make, rear] of items) { if (n > 7) break; const first = rnd() < 0.5 ? 1 : -1; let ok = false; for (let q = 0.04; q < W * 0.75 && !ok; q += 0.05) for (const s of [first, -first]) { if (ok) break; for (let t = 0; t < LZ * 1.7 && !ok; t += 0.1) for (const zz of [t, -t]) { if (rear && zz > -0.2) continue; const x = s * (W - q - w / 2), y = fit(x, zz, w, l, h); if (y != null) { make(x, y, zz); ok = true; n++; break; } } } }
   k.extras = n; return gear;
 }

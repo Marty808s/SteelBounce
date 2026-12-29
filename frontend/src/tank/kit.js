@@ -145,9 +145,18 @@ export class Kit {
     this.paint(node, at(box(w, h, d, 0.025), x, y + h / 2, z)); this.paint(node, at(box(w + 0.03, 0.03, d + 0.03, 0.01), x, y + h, z));
     for (const s of [-0.3, 0.3]) this.metal(node, at(box(0.02, 0.1, 0.06, 0.005), x + Math.sign(x || 1) * w * 0.51, y + h * 0.8, z + s * d));
   }
+  /** Kanystr stojící v držáku s páskou */
   jerrycan(node, x, y, z, ry = 0) {
+    this.metal(node, at(box(0.39, 0.05, 0.2, 0.006), x, y + 0.02, z, 0, ry), C.steel); this.metal(node, at(box(0.355, 0.035, 0.165, 0.004), x, y + 0.3, z, 0, ry), '#33322c');
     this.paint(node, at(box(0.34, 0.44, 0.15, 0.03), x, y + 0.22, z, 0, ry), '#c8c8b8'); this.paint(node, at(box(0.24, 0.3, 0.17, 0.02), x, y + 0.2, z, 0, ry), '#b0b0a0');
     this.metal(node, at(box(0.2, 0.03, 0.03, 0.008), x, y + 0.48, z, 0, ry));
+  }
+  /** Kanystr položený naležato a přitažený dvěma pásky */
+  canFlat(node, x, y, z, ry = 0) {
+    const c = Math.cos(ry * D), s = Math.sin(ry * D), off = (o) => [x + s * o, z + c * o];
+    this.paint(node, at(box(0.33, 0.15, 0.44, 0.03), x, y + 0.077, z, 0, ry), '#c8c8b8'); this.paint(node, at(box(0.22, 0.17, 0.3, 0.02), x, y + 0.077, z, 0, ry), '#b0b0a0');
+    { const [a, b] = off(0.235); this.metal(node, at(cyl(0.035, 0.035, 0.05, 'z', 10), a, y + 0.1, b, 0, ry), C.dark); }
+    for (const o of [-0.13, 0.13]) { const [a, b] = off(o); this.metal(node, at(box(0.345, 0.168, 0.03, 0.004), a, y + 0.08, b, 0, ry), '#33322c'); }
   }
   grille(node, x, y, z, w, d, n = 8, rx = 0) {
     this.metal(node, at(box(w, 0.03, d), x, y, z, rx), C.dark);

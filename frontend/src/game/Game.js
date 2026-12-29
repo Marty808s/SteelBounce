@@ -152,7 +152,7 @@ export class Game {
 
   // ---------- smyčka ----------
   tick(now) {
-    const dt = clamp((now - this.last) / 1000, 0, 0.1); this.last = now; this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 0.5) { this.fps = Math.round(this.fpsN / this.fpsT); this.fpsN = this.fpsT = 0; if (this.post && this.state === 'play') this.post.scale = adaptScale(this.adapt ||= { scale: 1 }, this.fps); }
+    const dt = clamp((now - this.last) / 1000, 0, 0.1); this.last = now; this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 0.5) { this.fps = Math.round(this.fpsN / this.fpsT); this.fpsN = this.fpsT = 0; if (this.post && this.state === 'play') this.post.scale = adaptScale(this.adapt ||= { scale: 1 }, this.fps, this.post.ultra ? this.post.maxScale : 1); }
     if (this.state === 'menu') { this.showroom.update(dt, innerWidth / innerHeight); this.draw(this.showroom.scene); } else if (this.scene && this.state !== 'load') { if (this.state === 'play') this.play(dt); else if (this.state === 'result') this.render(dt * 0.4, true); else if (this.redraw) { this.redraw = false; this.draw(this.scene); } } // v pauze stačí poslední snímek
   }
   play(dt) {

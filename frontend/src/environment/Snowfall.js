@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const KIND = {
   snow: { n: 1, fall: '2.2+aR*1.6', wind: 1.5, col: '.93,.95,.98', a: 0.85 },
   blizzard: { n: 2.4, fall: '3.2+aR*2.2', wind: 13, col: '.93,.95,.98', a: 0.9 },
-  sand: { n: 2.6, fall: '.5+aR*.7', wind: 19, col: '.78,.58,.36', a: 0.75 },
+  sand: { n: 2.6, fall: '.5+aR*.7', wind: 19, col: '.4,.23,.1', a: 0.6 },
 };
 export class Snowfall {
   constructor(scene, count = 3500, kind = 'snow') {
