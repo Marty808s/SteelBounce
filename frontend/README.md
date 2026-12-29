@@ -8,7 +8,7 @@
 
 Je potřeba [Node.js](https://nodejs.org) 22.12 nebo novější.
 
-**Windows:** dvakrát klikněte na `Spustit hru.bat`. Při prvním spuštění si stáhne součásti hry a potom ji otevře v prohlížeči.
+**Windows:** v hlavní složce projektu dvakrát klikněte na `Spustit hru.bat`. Při prvním spuštění si stáhne součásti, potom spustí server a otevře hru v prohlížeči.
 
 Jinak v příkazové řádce:
 
@@ -41,12 +41,12 @@ Otevřete adresu, kterou příkaz vypíše (obvykle http://localhost:5173), v Go
 | R | okamžitá oprava pásu, motoru a děla (jednou za 30 s, životy nepřidává) |
 | Esc | pauza |
 
-## Výzkum a ekonomika
+## Továrna a ekonomika
 
 - Pět národů po deseti tancích, v každém lajny pro lehké, střední a těžké tanky, stíhače a dělostřelectvo.
 - Zkušenosti zvedají úroveň tanku (1 až 5). Neutrácejí se.
 - Úroveň odemyká vylepšení (2, 3 a 5) a další tank ve větvi (4). Pole `alt` v konfiguraci je druhý rodič, stačí kterýkoli z obou.
-- Odemčené věci se kupují za kredity. Odměny, ceny a prahy jsou v `src/progress/Profile.js`, účinky vylepšení v `src/progress/upgrades.js`.
+- Odemčené věci se kupují za ocel. Odměny, ceny a prahy jsou v `src/progress/Profile.js`, účinky vylepšení v `src/progress/upgrades.js`.
 - Postup je uložený v prohlížeči (localStorage), pro každou adresu hry zvlášť.
 
 ## Režimy, střely a poškození
@@ -59,9 +59,18 @@ Otevřete adresu, kterou příkaz vypíše (obvykle http://localhost:5173), v Go
 - **Střely:** `SHELLS` v `TankSim.js`.
 - **Úkoly a medaile:** `src/progress/missions.js`. **Kamufláže:** `src/progress/camos.js`. **Záloha postupu:** `src/progress/backup.js`.
 
-## Zlaťáky a prémiové tanky
+## Chrom a prémiové tanky
 
-Prémiové tanky jsou v `src/tank/configs/premium.js`, obchod v `src/progress/shop.js`. **Platby nejsou zapojené.** Hra běží ve zkušebním režimu (`TEST_MODE = true`), který zlaťáky rozdává zdarma; před vydáním ho vypněte. Zlaťáky za skutečné peníze musí být uložené na serveru, protože data v prohlížeči si může každý přepsat. Co je potřeba dodělat, je popsané na začátku `shop.js`.
+Prémiové tanky jsou v `src/tank/configs/premium.js`, obchod v `src/progress/shop.js`. **Platby nejsou zapojené.** Hra běží ve zkušebním režimu (`TEST_MODE = true`), který chrom rozdává zdarma; před vydáním ho vypněte. Chrom za skutečné peníze musí být uložený na serveru, protože data v prohlížeči si může každý přepsat. Co je potřeba dodělat, je popsané na začátku `shop.js`.
+
+## Režimy, kampaň a soupeři
+
+- **Režimy:** `src/game/Rules.js` (přežití, obrana, obr a cíle misí). Obyčejná základna a zničení jsou přímo v `Match.js`.
+- **Kampaň:** seznam misí v `src/game/campaign.js`; nová mise je jeden záznam v poli.
+- **Povahy soupeřů:** `ROLES` v `src/ai/AIController.js` (úderník, obchvat, záloha, opora, hlídač).
+- **Povely spojencům:** Q ke mně, E útok, C držte místo; stejná klávesa podruhé povel zruší.
+- **Hlášky posádky:** `src/ui/crew.js`. **Hudba:** `menu_music` v `tools/make-sounds.py`. Obojí jde vypnout v Nastavení.
+- **Měny:** v kódu zůstaly původní názvy `credits` (ocel) a `gold` (chrom), aby hráči nepřišli o uložený postup.
 
 ## Grafika
 
@@ -89,7 +98,7 @@ src/
   ai/              chování protivníků, hledání cesty
   ui/              nabídky, HUD, topografická mapa, styly
   audio/           přehrávání zvuků, prostor a motory
-  progress/        výzkum, úrovně, kredity, vylepšení
+  progress/        továrna, úrovně, měny, vylepšení
   multiplayer/     relace a síťový protokol
   utils/           matematika, textury, kvalita grafiky
 tests/             testy simulace
@@ -103,10 +112,10 @@ Simulace (`Match`, `TankSim`, AI, mapová data) nezávisí na grafice a běží 
 
 ## Přidání tanku
 
-1. `src/tank/configs/`, nejkratší zápis nabízí `define()` (viz `nemecko.js`): národ, stupeň, rodič a cena ve výzkumu, rozměry, rychlost, dělo, pancíř, zvuk.
+1. `src/tank/configs/`, nejkratší zápis nabízí `define()` (viz `nemecko.js`): národ, stupeň, rodič a cena v továrně, rozměry, rychlost, dělo, pancíř, zvuk.
 2. `src/tank/models/novy.js`: funkce `build(kit)` a barvy `paint`.
 3. Zapsat do `src/tank/TankRegistry.js` a `src/tank/models/index.js`.
-4. Obrázek do výzkumu vyrobí `python3 tools/make-thumbs.py` (při spuštěném `npm run dev`). Bez něj se tank vyfotí až ve hře.
+4. Obrázek do továrny vyrobí `python3 tools/make-thumbs.py` (při spuštěném `npm run dev`). Bez něj se tank vyfotí až ve hře.
 
 ## Zvuky
 

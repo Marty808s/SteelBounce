@@ -48,7 +48,7 @@ export const MEDALS = [
   { id: 'hunter', name: 'Lovec', text: 'Tři zničené tanky v jedné bitvě', color: '#b63a24', ok: (b) => b.stats.kills >= 3 },
   { id: 'crusher', name: 'Drtič', text: 'Pět zničených tanků v jedné bitvě', color: '#7c1f14', ok: (b) => b.stats.kills >= 5 },
   { id: 'sniper', name: 'Ostrostřelec', text: 'Aspoň 6 výstřelů a 80 % z nich průstřel', color: '#2f6a78', ok: (b) => b.stats.shots >= 6 && b.stats.pens / b.stats.shots >= 0.8 },
-  { id: 'david', name: 'David', text: 'Zničený tank vyššího stupně', color: '#4c5f9c', ok: (b) => b.stats.bigger >= 1 },
+  { id: 'david', name: 'David', text: 'Zničený tank vyšší série', color: '#4c5f9c', ok: (b) => b.stats.bigger >= 1 },
   { id: 'conqueror', name: 'Dobyvatel', text: 'Výhra obsazením základny, aspoň 50 bodů je vašich', color: '#3f7a4a', ok: (b) => b.state === 'won' && b.reason === 'capture' && b.stats.capture >= 50 },
   { id: 'untouched', name: 'Nedotčený', text: 'Výhra bez ztráty jediného života', color: '#c9a23a', ok: (b) => b.state === 'won' && !b.stats.taken },
   { id: 'brink', name: 'O vlásek', text: 'Výhra s méně než desetinou životů', color: '#8a3f6a', ok: (b) => b.state === 'won' && b.hp > 0 && b.hp < 0.1 },

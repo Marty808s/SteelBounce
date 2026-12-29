@@ -1,6 +1,7 @@
 const KEY = 'steel-bounce.username';
 
-export const SERVER_URL = process.env.VITE_SERVER_URL || `${location.protocol}//${location.host}`;
+// Adresa serveru: z .env (VITE_SERVER_URL), při vývoji backend na portu 5174, jinak stejná adresa jako hra.
+export const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5174` : `${location.protocol}//${location.host}`);
 
 export function cleanUsername(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').slice(0, 16);

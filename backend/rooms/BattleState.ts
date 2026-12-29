@@ -41,6 +41,12 @@ export type ProjectileState = SchemaType<typeof ProjectileState>;
 
 export const BattleState = schema({
   phase: t.string().default("lobby"),
+  /** Kolik sekund zbývá do začátku; 0 = čeká se na dalšího hráče */
+  countdown: t.number().default(0),
+  /** Hráčů v jednom týmu: 1 až 4 */
+  size: t.number().default(1),
+  /** Kdo smí spustit bitvu dřív, než se místnost naplní */
+  host: t.string().default(""),
   mapId: t.string().default("udoli"),
   seed: t.number().default(1),
   time: t.number().default(0),

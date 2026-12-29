@@ -69,7 +69,7 @@ export class Kit {
   constructor(config) {
     this.config = config;
     this.parts = new Map(); // `${uzel}|${materiál}` -> geometrie[]
-    this.decals = []; this.seams = []; this.keep = []; this.rivets = 0;
+    this.decals = []; this.seams = []; this.keep = []; this.rivets = 0; this.guns = [];
     const t = config.turret.pivot, g = config.gun.pivot;
     this.baseY = { hull: 0, turret: t[1], gun: t[1] + g[1], barrel: t[1] + g[1] };
   }
@@ -175,8 +175,10 @@ export class Kit {
   }
   roll(node, x, y, z, w, r = 0.12) { this.metal(node, at(cyl(r, r, w, 'x', 12), x, y, z), C.canvas); for (const s of [-0.3, 0.3]) this.metal(node, at(ring(r * 1.03, 0.012, 'x'), x + s * w, y, z), C.dark); }
   mg(node, x, y, z, len = 0.8) {
+    const list = () => this.parts.get(`${node}|metal`) || [], from = list().length;
     this.metal(node, at(box(0.08, 0.13, 0.42), x, y, z - 0.1), C.dark); this.metal(node, at(cyl(0.022, 0.018, len, 'z', 8), x, y + 0.02, z + len / 2), C.dark); this.metal(node, at(cyl(0.035, 0.035, len * 0.5, 'z', 8), x, y + 0.02, z + len * 0.3), C.steel);
     this.metal(node, at(cyl(0.03, 0.03, 0.22), x, y - 0.15, z)); this.metal(node, at(box(0.12, 0.13, 0.16), x + 0.12, y - 0.01, z - 0.02), C.canvas);
+    if (list().length > from) this.guns.push({ node, x, y: y - 0.26, z, own: list().slice(from) });
   }
   shovel(node, x, y, z, len = 0.9) { this.metal(node, at(cyl(0.018, 0.018, len, 'z', 6), x, y, z), C.wood); this.metal(node, at(box(0.18, 0.02, 0.26), x, y, z + len / 2 + 0.1)); }
   /** Hlaveň po úsecích [[z, poloměr], …] */
@@ -188,7 +190,17 @@ export class Kit {
   from(model, ...nodes) { this.only = nodes; const gear = model.build(this); this.only = null; return gear; }
   decal(node, x, y, z, ry, tilt = 0, size = 0.5, kind = 'number') { if (this.only && !this.only.includes(node)) return; this.decals.push({ node, x, y, z, ry, tilt, size, kind }); }
 
+  /** Kulomety posadí na střechu pod nimi, ať má věž jakýkoli tvar */
+  settle() {
+    for (const g of this.guns) {
+      let top = -9; for (const [id, list] of this.parts) if (id.startsWith(`${g.node}|`)) for (const geo of list) { if (g.own.includes(geo)) continue; const P = geo.attributes.position;
+        for (let t = 0; t < P.count; t += 3) { const [ax, bx, cx] = [0, 1, 2].map((i) => P.getX(t + i)), [az, bz, cz] = [0, 1, 2].map((i) => P.getZ(t + i)), D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(D) < 1e-7) continue; const u = ((bz - cz) * (g.x - cx) + (cx - bx) * (g.z - cz)) / D, v = ((cz - az) * (g.x - cx) + (ax - cx) * (g.z - cz)) / D, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) continue; const y = u * P.getY(t) + v * P.getY(t + 1) + w * P.getY(t + 2); if (y > top && y < g.y + 0.3) top = y; } }
+      const gap = g.y - top; if (top > -5 && Math.abs(gap) > 0.03) for (const geo of g.own) geo.translate(0, -gap - 0.01, 0);
+    }
+    this.guns = [];
+  }
   finish() {
+    this.settle();
     const out = {};
     for (const [k, list] of this.parts) { const [node, mat] = k.split('|'); (out[node] ||= {})[mat] = mergeGeometries(list, false); }
     return out;

@@ -5,6 +5,7 @@
 import { TANKS, getTank } from '../tank/TankRegistry.js';
 import { UPGRADES, MAX_STEP, applyUpgrades } from './upgrades.js';
 import { MEDALS, MEDAL_CREDITS, freshMissions, cleanMissions, countMissions, earnedMedals } from './missions.js';
+import { CAMPAIGN, STAR_SHARE, FINALE_CAMO, starsOf } from '../game/campaign.js';
 import { CAMOS, getCamo } from './camos.js';
 import { exportBackup, importBackup } from './backup.js';
 
@@ -22,7 +23,7 @@ export const DIFF_BONUS = { recruit: 1, veteran: 1.3, elite: 1.6 };
 /** Zrušené tanky: komu je hra odebrala, dostane zpět cenu tanku i vylepšení. */
 const REMOVED = { igelkott: [0, 1], alg: [15000, 2], vessla: [13000, 2], pil: [15500, 2], jarv: [48000, 3], aska: [51000, 3] };
 
-const fresh = () => ({ credits: 3000, gold: 0, camos: [], medals: {}, trained: false, missions: freshMissions(), tanks: Object.fromEntries(TANKS.filter((t) => !t.parent && !t.premium).map((t) => [t.id, { xp: 0, up: {} }])) });
+const fresh = () => ({ credits: 3000, gold: 0, camos: [], medals: {}, trained: false, campaign: {}, missions: freshMissions(), tanks: Object.fromEntries(TANKS.filter((t) => !t.parent && !t.premium).map((t) => [t.id, { xp: 0, up: {} }])) });
 
 export class Profile {
   constructor(storage) { this.storage = storage; this.data = this.#load(); if (this.data.refunded) { delete this.data.refunded; this.save(); } }
@@ -37,7 +38,7 @@ export class Profile {
       if (Number.isFinite(d.gold)) base.gold = Math.max(0, Math.floor(d.gold));
       if (Array.isArray(d.camos)) base.camos = CAMOS.filter((c) => d.camos.includes(c.id)).map((c) => c.id);
       for (const m of MEDALS) { const n = d.medals?.[m.id] | 0; if (n > 0) base.medals[m.id] = n; }
-      base.missions = cleanMissions(d.missions); base.trained = d.trained === true;
+      base.missions = cleanMissions(d.missions); base.trained = d.trained === true; for (const m of CAMPAIGN) { const b = (d.campaign?.[m.id] | 0) & 7; if (b & 1) base.campaign[m.id] = b; }
       for (const t of TANKS) { const s = d.tanks?.[t.id]; if (s) base.tanks[t.id] = { xp: Math.max(0, +s.xp || 0), up: Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, Math.min(MAX_STEP, Math.max(0, s.up?.[k] | 0))])), ...(base.camos.includes(s.camo) ? { camo: s.camo } : {}) }; }
       for (const [id, [price, tier]] of Object.entries(REMOVED)) {
         const s = d.tanks?.[id]; if (!s) continue;
@@ -61,6 +62,20 @@ export class Profile {
   /** Výcvik se odměňuje jen poprvé. */
   finishTraining(credits) { const first = !this.data.trained; this.data.trained = true; if (first) this.data.credits += credits; this.save(); return first ? credits : 0; }
 
+  // ---------- kampaň ----------
+  missionStars(id) { return this.data.campaign[id] | 0; }
+  stars() { return CAMPAIGN.reduce((a, m) => a + starsOf(this.missionStars(m.id)), 0); }
+  /** Mise se otevírají postupně */
+  missionOpen(id) { const i = CAMPAIGN.findIndex((m) => m.id === id); return i === 0 || !!(this.missionStars(CAMPAIGN[i - 1]?.id) & 1); }
+  nextMission() { return CAMPAIGN.find((m) => !(this.missionStars(m.id) & 1)) || null; }
+  /** Zapíše výsledek mise; platí se jen za hvězdy, které hráč ještě neměl. */
+  finishMission(def, bits) {
+    const had = this.missionStars(def.id), fresh = bits & ~had; let credits = 0; if (fresh & 1) credits += def.reward; for (const b of [2, 4]) if (fresh & b) credits += Math.round(def.reward * STAR_SHARE / 100) * 100;
+    if (bits) this.data.campaign[def.id] = had | bits; this.data.credits += credits; let camo = null;
+    if (CAMPAIGN.every((m) => this.missionStars(m.id) & 1) && !this.ownsCamo(FINALE_CAMO)) { this.data.camos.push(FINALE_CAMO); camo = FINALE_CAMO; }
+    this.save(); return { bits, had, credits, camo };
+  }
+
   get gold() { return this.data.gold; }
   addGold(n) { this.data.gold += n; this.save(); }
   medal(id) { return this.data.medals[id] | 0; }
@@ -69,7 +84,7 @@ export class Profile {
   /** Koupí kamufláž, pokud chybí, a nasadí ji. id null = původní nátěr */
   setCamo(tank, id) {
     if (!this.owns(tank)) return false; const c = getCamo(id);
-    if (c && !this.ownsCamo(id)) { if (this.credits < c.credits) return false; this.data.credits -= c.credits; this.data.camos.push(id); }
+    if (c && !this.ownsCamo(id)) { if (c.credits == null || this.credits < c.credits) return false; this.data.credits -= c.credits; this.data.camos.push(id); }
     if (c) this.data.tanks[tank].camo = id; else delete this.data.tanks[tank].camo;
     this.save(); return true;
   }

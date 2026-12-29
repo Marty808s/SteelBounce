@@ -1,13 +1,13 @@
 // Zvuk: nahrávky z src/assets/audio (vyrábí je tools/make-sounds.py), prostor, vzdálenost a motory.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const LOOPS = { 'idle-a': 6, 'mid-a': 6, 'high-a': 6, 'idle-b': 6, 'mid-b': 6, 'high-b': 6, 'tracks-slow': 5, 'tracks-fast': 5, squeal: 5, turret: 2, wind: 9, 'wind-cold': 9, rain: 7, night: 8 };
+const LOOPS = { 'idle-a': 6, 'mid-a': 6, 'high-a': 6, 'idle-b': 6, 'mid-b': 6, 'high-b': 6, 'tracks-slow': 5, 'tracks-fast': 5, squeal: 5, turret: 2, wind: 9, 'wind-cold': 9, rain: 7, night: 8, 'menu-music': 48 };
 const RUN = 0.58; // hlasitost motorů a větru proti ranám
 const RPM = { a: [760, 1500, 2350], b: [620, 1250, 2000] }; // otáčky, při kterých jsou smyčky motorů nahrané
 const GUNS = [[1.4, 's', 1.7], [0.95, 'm', 1.1], [0.68, 'l', 0.82], [0, 'h', 0.55]]; // podle tónu děla v konfiguraci
 const METAL = ['lamp', 'hedgehog', 'container', 'wreck', 'tram'], SOFT = ['haybale', 'sandbags'], STONE = ['stonewall', 'ruin', 'barrier', 'chimney', 'barricade'];
 
 export class AudioSystem {
-  constructor() { this.ctx = null; this.volume = 0.7; this.engines = new Map(); this.buf = {}; this.last = {}; this.files = null; }
+  constructor() { this.ctx = null; this.volume = 0.7; this.engines = new Map(); this.buf = {}; this.last = {}; this.files = null; this.musicVolume = 0.5; this.wantMusic = false; }
   /** Stáhne nahrávky na pozadí, dokud je hráč v menu */
   preload() { return this.files ||= import('./sounds.js').then((m) => m.default).catch((e) => { console.warn('Zvuky se nenačetly', e); return {}; }); }
   /** Prohlížeč povolí zvuk až po akci uživatele */
@@ -23,7 +23,7 @@ export class AudioSystem {
     this.ready = this.preload().then((f) => Promise.all(Object.entries(f).map(async ([n, d]) => {
       const s = atob(d.slice(d.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
       try { this.buf[n] = await c.decodeAudioData(b.buffer); } catch (e) { console.warn(`Zvuk ${n} nejde přehrát`, e); }
-    })));
+    }))); this.ready.then(() => this.music(this.wantMusic));
   }
   /** Dozvuk krajiny společný pro všechny rány; ve městě krátký a hustý odraz od domů, sníh zvuk pohltí */
   space(kind) {
@@ -35,6 +35,13 @@ export class AudioSystem {
     }
     this.room.buffer = b;
   }
+  /** Hudba v nabídkách; v bitvě se ztiší do ticha */
+  music(on) {
+    this.wantMusic = on; if (!this.ctx) return; const t = this.ctx.currentTime, g = on ? this.musicVolume * 0.55 : 0;
+    if (!this.song) { if (!on || !this.buf['menu-music']) return; this.song = this.#loop('menu-music', this.master, 0); }
+    this.song.g.gain.cancelScheduledValues(t); this.song.g.gain.setTargetAtTime(g, t, on ? 0.9 : 0.45);
+  }
+  setMusic(v) { this.musicVolume = v; this.music(this.wantMusic); }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   pause(p) { if (this.world) this.world.gain.setTargetAtTime(p ? 0 : 1, this.ctx.currentTime, 0.06); }
   listener(pos, right) { this.lp = pos; this.lr = right; }
@@ -84,15 +91,16 @@ export class AudioSystem {
   result(won) { this.#play(won ? 'won' : 'lost', { g: 0.45, vary: 0, dest: this.master }); }
 
   // ---------- trvalé smyčky: motor (volnoběh a zátěž), pásy, vrzání, otáčení věže ----------
-  #loop(name, dest) {
+  #loop(name, dest, at = Math.random()) {
     const c = this.ctx, b = this.buf[name]; if (!b) return null; const s = c.createBufferSource(), g = c.createGain(), len = LOOPS[name], from = 0.13;
-    s.buffer = b; s.loop = true; if (b.duration >= len + from) { s.loopStart = from; s.loopEnd = from + len; } g.gain.value = 0; s.connect(g).connect(dest); s.start(0, from + Math.random() * Math.min(len, b.duration - from) * 0.95); return { s, g };
+    s.buffer = b; s.loop = true; if (b.duration >= len + from) { s.loopStart = from; s.loopEnd = from + len; } g.gain.value = 0; s.connect(g).connect(dest); s.start(0, from + at * Math.min(len, b.duration - from) * 0.95); return { s, g };
   }
   engine(id, cfg) {
     if (!this.ctx || this.engines.has(id)) return; const c = this.ctx, pan = c.createStereoPanner(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000; lp.Q.value = 0.3; lp.connect(pan).connect(this.loops);
     const k = cfg.engine >= 50 ? 'a' : 'b'; // rychloběžný šestiválec, nebo velký dvanáctiválec
     this.engines.set(id, { cfg, pan, lp, rpm: 0, k, pitch: (cfg.engine / (k === 'a' ? 66 : 39)) ** 0.5, layers: ['idle', 'mid', 'high'].map((n) => this.#loop(`${n}-${k}`, lp)), slow: this.#loop('tracks-slow', lp), fast: this.#loop('tracks-fast', lp), squeal: this.#loop('squeal', lp), turret: null });
   }
+  stopEngine(id) { const e = this.engines.get(id); if (!e) return; for (const q of [...e.layers, e.slow, e.fast, e.squeal, e.turret]) q?.s.stop(); e.pan.disconnect(); this.engines.delete(id); }
   updateEngine(id, sim, pos, own, load) {
     const e = this.engines.get(id); if (!e || !this.lp) return; const t = this.ctx.currentTime, st = sim.config.stats, v = Math.abs(sim.speed), turn = Math.min(1, Math.abs(sim.yawRate) / st.turnRate), k = Math.min(1, v / st.speed * 0.8 + turn * 0.25);
     const w = this.#where(own ? null : pos, 20), vol = sim.alive && w.d < 190 ? w.g : 0, set = (q, g, r) => { if (!q) return; q.g.gain.setTargetAtTime(g * vol, t, 0.07); if (r) q.s.playbackRate.setTargetAtTime(r, t, 0.06); };

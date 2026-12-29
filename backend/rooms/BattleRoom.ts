@@ -7,10 +7,14 @@ import { getTank } from "../../frontend/src/tank/TankRegistry.js";
 import { makeCommand } from "../../frontend/src/tank/TankSim.js";
 import { BattleState, ProjectileState, TankState } from "./BattleState.js";
 
-const MAX_PLAYERS = 8;
+const MAX_TEAM = 4;
 const MIN_PLAYERS = 2;
+/** Odpočet před bitvou, když je místnost plná nebo ji zakladatel spustí (sekundy) */
+const START_WAIT = 5;
+/** Jak dlouho má hráč po výpadku na návrat (sekundy) */
+const RECONNECT_WAIT = 20;
 
-type JoinOptions = { name?: string; tank?: string };
+type JoinOptions = { name?: string; tank?: string; size?: number };
 type CommandMessage = {
   throttle?: number;
   steer?: number;
@@ -56,12 +60,17 @@ function packEvent(event: Record<string, unknown>): Record<string, unknown> {
 }
 
 export class BattleRoom extends Room<{ state: BattleState }> {
-  maxClients = MAX_PLAYERS;
+  maxClients = 2;
   state = new BattleState();
   match: Match | null = null;
   commands = new Map<string, ReturnType<typeof makeCommand>>();
+  countdownTimer: { clear: () => void } | null = null;
 
   messages = {
+    /** Zakladatel nechce čekat na zbylé hráče */
+    start: (client: Client) => {
+      if (client.sessionId === this.state.host) this.#countdown();
+    },
     cmd: (client: Client, message: CommandMessage) => {
       if (this.state.phase !== "running" || !this.match) return;
       const cmd = makeCommand();
@@ -76,12 +85,14 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     },
   };
 
-  onCreate(): void {
+  onCreate(options: JoinOptions): void {
+    this.state.size = clamp(Math.floor(Number(options?.size)) || 1, 1, MAX_TEAM);
+    this.maxClients = this.state.size * 2;
     const map = MAPS[Math.floor(Math.random() * MAPS.length)] ?? MAPS[0];
     this.state.mapId = map.id;
     this.state.seed = (Math.random() * 1e9) | 0;
     this.state.phase = "lobby";
-    this.setMetadata({ mapId: this.state.mapId, phase: "lobby" });
+    this.setMetadata({ size: this.state.size, mapId: this.state.mapId, phase: "lobby" });
   }
 
   onAuth(_client: Client, options: JoinOptions): { name: string; tank: string } {
@@ -96,30 +107,68 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     player.id = client.sessionId;
     player.name = auth.name;
     player.tank = auth.tank;
-    player.team = this.state.players.size;
     this.state.players.set(client.sessionId, player);
     this.commands.set(client.sessionId, makeCommand());
-    if (this.state.phase === "lobby" && this.state.players.size >= MIN_PLAYERS) this.#begin();
+    if (this.state.phase === "lobby") this.#updateLobby();
+  }
+
+  /** Výpadek spojení: během bitvy tank zastaví a chvíli počká, jestli se hráč vrátí. */
+  onDrop(client: Client): void {
+    if (this.state.phase !== "running") {
+      this.#remove(client.sessionId);
+      return;
+    }
+    this.commands.set(client.sessionId, makeCommand());
+    // Když se nevrátí včas, Colyseus zavolá onLeave.
+    this.allowReconnection(client, RECONNECT_WAIT).catch(() => {});
   }
 
   onLeave(client: Client): void {
-    this.commands.delete(client.sessionId);
-    const tank = this.match?.byId.get(client.sessionId);
+    this.#remove(client.sessionId);
+  }
+
+  #remove(id: string): void {
+    this.commands.delete(id);
+    const tank = this.match?.byId.get(id);
     if (tank?.alive) {
       tank.alive = false;
       tank.hp = 0;
     }
-    if (this.state.phase === "lobby") this.state.players.delete(client.sessionId);
+    if (this.state.phase === "lobby" && this.state.players.delete(id)) this.#updateLobby();
+  }
+
+  /** Rozdělí hráče střídavě do dvou týmů; plná místnost začne odpočítávat, po odchodu hráče se odpočet zruší. */
+  #updateLobby(): void {
+    let i = 0;
+    for (const player of this.state.players.values()) player.team = i++ % 2;
+    this.state.host = this.state.players.keys().next().value ?? "";
+    if (this.state.players.size >= this.state.size * 2) this.#countdown();
+    else {
+      this.countdownTimer?.clear();
+      this.countdownTimer = null;
+      this.state.countdown = 0;
+    }
+  }
+
+  #countdown(): void {
+    if (this.state.phase !== "lobby" || this.countdownTimer || this.state.players.size < MIN_PLAYERS) return;
+    this.state.countdown = START_WAIT;
+    this.countdownTimer = this.clock.setInterval(() => {
+      this.state.countdown = Math.max(0, this.state.countdown - 1);
+      if (this.state.countdown === 0) this.#begin();
+    }, 1000);
   }
 
   #begin(): void {
     if (this.state.phase !== "lobby" || this.match) return;
+    this.countdownTimer?.clear();
+    this.countdownTimer = null;
     this.lock();
-    const humans = [...this.state.players.values()].map((player, index) => ({
+    const humans = [...this.state.players.values()].map((player) => ({
       id: player.id,
       tank: player.tank,
       name: player.name,
-      team: index,
+      team: player.team,
     }));
     const data = buildMapData(getMap(this.state.mapId));
     this.match = new Match({
@@ -131,7 +180,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       seed: this.state.seed,
     });
     this.state.phase = "running";
-    this.setMetadata({ mapId: this.state.mapId, phase: "running" });
+    this.setMetadata({ size: this.state.size, mapId: this.state.mapId, phase: "running" });
     this.#sync();
     this.patchRate = 1000 / TICK_HZ;
     this.setTimestep(() => this.#tick(), 1000 / TICK_HZ);

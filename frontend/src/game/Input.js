@@ -10,19 +10,24 @@ export class Input {
     addEventListener('mouseup', (e) => { if (e.button === 0) this.fire = false; });
     addEventListener('wheel', (e) => { if (this.active) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
-    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === this.el; if (was && !this.locked) this.onUnlock?.(); if (this.locked) this.onLock?.(); });
+    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === this.el; if (was && !this.locked) this.onUnlock?.(); if (this.locked) { this.everLocked = true; this.free = false; this.onLock?.(); } });
   }
   get active() { return this.enabled && (this.locked || this.free); }
+  /** Schová a uzamkne kurzor. Chrome to po klávese Esc zhruba vteřinu odmítá, proto to chvíli zkouší znovu. */
   async lock() {
-    this.free = false;
-    try { const p = this.el.requestPointerLock({ unadjustedMovement: true }); if (p) await p; return true; } catch (e) {
-      try { const p = this.el.requestPointerLock(); if (p) await p; await new Promise((r) => setTimeout(r, 120)); if (this.locked) return true; } catch { /* zkusíme volný režim */ }
-      // Chrome po klávese ESC zámek asi vteřinu odmítá – pak stačí kliknout znovu
-      if (!this.everLocked && !this.locked) { this.free = true; return true; }
-      return false;
-    }
+    this.free = false; if (this.locked) return true; const turn = this.turn = (this.turn || 0) + 1, end = performance.now() + (this.everLocked ? 2600 : 250);
+    do {
+      for (const o of [{ unadjustedMovement: true }, undefined]) {
+        try { const p = this.el.requestPointerLock(o); if (p) await p; else await new Promise((r) => setTimeout(r, 120)); } catch { /* zatím ne */ }
+        if (this.locked || document.pointerLockElement === this.el) { this.locked = this.everLocked = true; return true; }
+      }
+      await new Promise((r) => setTimeout(r, 180));
+    } while (performance.now() < end && turn === this.turn);
+    // tady uzamčení nikdy nefungovalo (třeba hra vložená do jiné stránky): náhradní režim s volnou myší
+    if (!this.everLocked && turn === this.turn) { this.free = true; return true; }
+    return false;
   }
-  release() { this.free = false; this.fire = false; if (document.pointerLockElement) document.exitPointerLock(); }
+  release() { this.turn = (this.turn || 0) + 1; this.free = false; this.fire = false; if (document.pointerLockElement) document.exitPointerLock(); }
   /** Ve volném režimu otáčí kameru i kurzor u okraje okna */
   edge(dt) { if (!this.free) return; const e = 0.08, f = (v) => (v < e ? -(1 - v / e) : v > 1 - e ? 1 - (1 - v) / e : 0); this.dx += f(this.mx) * 900 * dt; this.dy += f(this.my) * 450 * dt; }
   take() { const r = { dx: this.dx, dy: this.dy, wheel: this.wheel, pressed: this.pressed, clicked: this.clicked }; this.dx = this.dy = this.wheel = 0; this.pressed = new Set(); this.clicked = false; return r; }

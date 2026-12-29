@@ -264,15 +264,57 @@ def bird(v):
         l = (.09, .05, .22)[v] * R.uniform(.7, 1.3); t = tt(l); u = t / l; f = base * (1 + (.22 * np.sin(np.pi * u * 1.4 + i) if v != 1 else .3 * (1 - u)) + R.uniform(-.06, .06)); ph = 2 * np.pi * np.cumsum(f) / SR; put(y, (np.sin(ph) + .12 * np.sin(2 * ph)) * np.sin(np.pi * u) ** 1.3 * (1 + .15 * R.standard_normal(len(t))), x, R.uniform(.4, 1)); x += l + R.uniform(.02, .09)
     return fade(norm(y), .001, .1)
 
+# ---------- hudba: vlastní skladba, žádné vzorky ----------
+def menu_music(L=48.0):
+    """Pomalý pochod v d moll, 80 dob za minutu, 16 taktů. Kruhově složený, takže se bez švu opakuje."""
+    N = n_(L); beat = L / 64; y = np.zeros((2, N)); hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+    def add(x, t, pan=0., g=1.):
+        j = (n_(t) + np.arange(len(x))) % N; np.add.at(y[0], j, x * g * np.sqrt((1 - pan) / 2)); np.add.at(y[1], j, x * g * np.sqrt((1 + pan) / 2))
+    def strings(m, d, bright=1100, n=7):
+        """Sekce smyčců: několik lehce rozladěných pil s vlastním vibratem"""
+        t = tt(d + 1.1); x = np.zeros(len(t))
+        for _ in range(n):
+            f = hz(m) * 2 ** (R.normal(0, .06) / 12); v = R.uniform(4.6, 5.8); ph = f * (t + .0011 * np.sin(2 * np.pi * v * t + R.uniform(0, 6.28)) * np.clip(t / .8, 0, 1)) + R.uniform(0, 1); k = np.arange(1, max(2, min(26, int(5200 / f)))); x += sum(np.sin(2 * np.pi * ph * q) / q for q in k)
+        e = np.clip(t / .5, 0, 1) * np.clip((d + 1.1 - t) / 1.1, 0, 1); return lp(x / n, bright, 14) * e
+    def horn(m, d):
+        t = tt(d + .35); f = hz(m); e = np.clip(t / .09, 0, 1) * np.clip((d + .35 - t) / .35, 0, 1) * (.8 + .2 * np.exp(-t * 3)); ph = 2 * np.pi * f * (t + .0006 * np.sin(2 * np.pi * 5 * t) * np.clip(t - .4, 0, 1)); x = sum(np.sin(ph * k) * np.exp(-k * (.62 - .22 * e)) for k in range(1, 11)); return x * e
+    def piano(m, d=2.6, v=1.):
+        t = tt(d); f = hz(m); x = sum(np.sin(2 * np.pi * f * k * np.sqrt(1 + .0004 * k * k) * t + k) * np.exp(-t * (.9 + .55 * k)) / k ** 1.25 for k in range(1, 9)); return fade((x + lp(noise(d), 1800) * np.exp(-t / .006) * .25) * v, .002, .3)
+    def drum(f, d, n=.25): t = tt(d); return fade((np.sin(2 * np.pi * f * (t + .02 * (1 - np.exp(-t / .03)))) * np.exp(-t / (d * .22)) + lp(noise(d), 420) * np.exp(-t / .05) * n * 3), .001, .1)
+    def snare(d=.16, g=1.): t = tt(d); return fade(bp(noise(d), 900, 6500) * np.exp(-t / .035) * g + np.sin(2 * np.pi * 190 * t) * np.exp(-t / .03) * .4 * g, .0006, .03)
+    # akordy po taktech (noty MIDI): Dm, B, F, C | Dm, Gm, B, A | Dm, B, F, C | Gm, Dm, A, Dm
+    CH = [[50, 57, 62, 65], [46, 58, 62, 65], [41, 57, 60, 65], [48, 55, 60, 64], [50, 57, 62, 65], [43, 58, 62, 67], [46, 58, 62, 65], [45, 57, 61, 64]] + [[50, 57, 62, 69], [46, 58, 65, 70], [41, 57, 65, 69], [48, 60, 64, 67], [43, 58, 62, 70], [50, 57, 62, 65], [45, 57, 61, 64], [50, 57, 62, 62]]
+    for b, c in enumerate(CH):
+        t0 = b * 4 * beat; loud = .8 if b < 4 else 1.
+        add(strings(c[0] - 12, 4 * beat, 420, 5), t0, 0, .20 * loud); add(strings(c[0], 4 * beat, 700, 5), t0, .1, .13 * loud)
+        for i, m in enumerate(c[1:]): add(strings(m, 4 * beat, 900 + 90 * (b % 8)), t0, (-.55, .15, .6)[i], .062 * loud)
+        for i, q in enumerate((0, 2, 3, 2, 1, 2, 3, 2)):   # rozložený klavír po osminách
+            if b < 8 or b >= 12: add(piano(c[q] + 12, v=.8 + .2 * (i % 4 == 0)), t0 + i * beat / 2, (-.35, .35)[i % 2], .075)
+        add(drum(55, 1.2), t0, 0, .30 * loud)
+        if b >= 4: add(drum(62, .9), t0 + 2 * beat, 0, .17); add(drum(62, .7), t0 + 3.5 * beat, 0, .12)
+        if b >= 8:                                          # tichý vojenský bubínek
+            for i in range(16):
+                g = {0: 1, 3: .55, 4: .8, 6: .5, 8: .95, 11: .55, 12: .8, 14: .6, 15: .7}.get(i, 0)
+                if g: add(snare(g=g), t0 + i * beat / 4 + R.normal(0, .003), .2, .050)
+    # nápěv lesních rohů: (takt, doba, nota, délka v dobách)
+    for b, q, m, d in [(4, 0, 62, 1.5), (4, 1.5, 65, .5), (4, 2, 69, 2), (5, 0, 70, 1.5), (5, 1.5, 69, .5), (5, 2, 67, 2), (6, 0, 65, 1.5), (6, 1.5, 67, .5), (6, 2, 65, 1), (6, 3, 62, 1), (7, 0, 64, 3),
+                       (8, 0, 69, 1.5), (8, 1.5, 74, .5), (8, 2, 74, 2), (9, 0, 77, 1), (9, 1, 74, 1), (9, 2, 70, 2), (10, 0, 72, 1.5), (10, 1.5, 69, .5), (10, 2, 65, 2), (11, 0, 67, 1.5), (11, 1.5, 65, .5), (11, 2, 64, 2), (12, 0, 70, 1.5), (12, 1.5, 69, .5), (12, 2, 67, 2), (13, 0, 69, 1), (13, 1, 65, 1), (13, 2, 62, 2), (14, 0, 64, 1.5), (14, 1.5, 65, .5), (14, 2, 64, 1), (14, 3, 61, 1), (15, 0, 62, 3.4)]:
+        for k, (dt, p) in enumerate(((0, -.25), (.012, .2))): add(horn(m + (0 if k == 0 or b < 8 else -12), d * beat * .96), (b * 4 + q) * beat + dt, p, .085)
+    # sál: kruhová konvoluce s krátkým řídnoucím šumem
+    out = []
+    for ch in range(2):
+        ir = np.zeros(N); m = n_(2.6); ir[:m] = lp(R.standard_normal(m), 3200) * np.exp(-np.arange(m) / SR / .62); ir /= np.sqrt(np.sum(ir ** 2)); w = np.fft.irfft(np.fft.rfft(y[ch] * .7 + y[1 - ch] * .3) * np.fft.rfft(ir), N); out.append(hp(y[ch], 32, 12, True) + w * .33)
+    return sat(norm(np.stack(out), .9), 1.3)
+
 ONE = {**{f'shot-{k}{v}': (lambda s=s: cannon(s)) for k, s in (('s', .1), ('m', .42), ('l', .78), ('h', 1.0)) for v in (1, 2)}, 'shot-far1': lambda: cannon_far(.4), 'shot-far2': lambda: cannon_far(.9),
   'boom1': lambda: explosion(0), 'boom2': lambda: explosion(1), 'pen1': lambda: armor_hit('pen'), 'pen2': lambda: armor_hit('pen'), 'clang1': lambda: armor_hit('no'), 'clang2': lambda: armor_hit('no'), 'clang3': lambda: armor_hit('no'), 'rico1': ricochet, 'rico2': ricochet,
   'dirt1': lambda: ground_hit(0), 'dirt2': lambda: ground_hit(1), 'wall1': lambda: wall_hit(0), 'wall2': lambda: wall_hit(1), 'collapse1': lambda: collapse(0), 'collapse2': lambda: collapse(1), **{f'tree{i}': (lambda i=i: tree(i)) for i in (1, 2, 3)}, 'wood1': lambda: wood(0), 'wood2': lambda: wood(1), 'metal1': lambda: metalcrash(0), 'metal2': lambda: metalcrash(1), 'glass': glasscrash, 'reload': lambda: reload(.5), 'repair': repair, 'click': lambda: click(False), 'start': lambda: click(True), 'won': lambda: music(True), 'lost': lambda: music(False), 'bird1': lambda: bird(0), 'bird2': lambda: bird(1), 'bird3': lambda: bird(2)}
 LOOP = {**{f'{n}-{k}': (lambda q=q, c=c, n=n, sd=sd: engine(q, c, n != 'idle', sd)) for k, c, sd, v in (('a', 6, 3, (760, 1500, 2350)), ('b', 12, 5, (620, 1250, 2000))) for n, q in zip(('idle', 'mid', 'high'), v)},
-  'tracks-slow': lambda: tracks(2.6), 'tracks-fast': lambda: tracks(8.5), 'squeal': squeal, 'turret': turret, 'wind': lambda: wind(120, 520), 'wind-cold': lambda: wind(220, 900), 'rain': rain, 'night': night}
+  'tracks-slow': lambda: tracks(2.6), 'tracks-fast': lambda: tracks(8.5), 'squeal': squeal, 'turret': turret, 'wind': lambda: wind(120, 520), 'wind-cold': lambda: wind(220, 900), 'rain': rain, 'night': night, 'menu-music': menu_music}
 def save(name, x, loop):
     x = np.atleast_2d(np.asarray(x)); assert np.isfinite(x).all(), name; ch = len(x)
     if loop: x = np.concatenate([x[:, -n_(.1):], x, x[:, :n_(.1)]], 1)       # přesah: smyčka se pak vyřízne uvnitř, výplň MP3 nevadí
-    pcm = (np.clip(norm(x, .92), -1, 1).T * 32767).astype('<i2').tobytes(); rate = '112k' if ch == 2 else '80k' if loop or name[0] != 'b' else '72k'
+    pcm = (np.clip(norm(x, .92), -1, 1).T * 32767).astype('<i2').tobytes(); rate = '96k' if name == 'menu-music' else '112k' if ch == 2 else '80k' if loop or name[0] != 'b' else '72k'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', str(ch), '-i', '-', '-c:a', 'libmp3lame', '-b:a', rate, '-map_metadata', '-1', '-write_xing', '0', os.path.join(OUT, name + '.mp3')], input=pcm, check=True)
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); only = sys.argv[1:]

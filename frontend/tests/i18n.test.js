@@ -13,6 +13,7 @@ import { QUALITY } from '../src/utils/quality.js';
 import { UPGRADES } from '../src/progress/upgrades.js';
 import { MISSIONS, MEDALS } from '../src/progress/missions.js';
 import { CAMOS } from '../src/progress/camos.js';
+import { LINES, SPEAKER } from '../src/ui/crew.js';
 import { CONDITIONS } from '../src/environment/conditions.js';
 import { SHELLS } from '../src/tank/TankSim.js';
 
@@ -24,7 +25,8 @@ test('překlady jsou úplné', () => {
   // texty, které se do tr() dostanou přes proměnnou
   const hud = src('ui/Hud.js'); for (const m of hud.matchAll(/data-tr="([^"$]+)"/g)) need.add(m[1]);
   for (const line of hud.split('\n')) if (/^const (RESULT|BROKEN|FACE)|^  (art|he|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(line)) for (const m of line.matchAll(/'([^']*[áčďéěíňóřšťúůýžÁ-Ž][^']*)'/g)) need.add(m[1]);
-  for (const line of src('ui/Menu.js').split('\n')) if (line.startsWith('const MODES')) for (const m of line.matchAll(/'([^']+)'/g)) need.add(m[1]);
+  for (const f of ['game/Rules.js', 'game/campaign.js']) for (const m of src(f).matchAll(/\b(?:text|name|desc|story|task): '([^']+)'/g)) need.add(m[1]);
+  for (const o of Object.values(LINES)) o.text.forEach((s) => need.add(s)); for (const s of Object.values(SPEAKER)) need.add(s);
   for (const m of src('game/Match.js').match(/const NAMES = \[(.*?)\]/)[1].matchAll(/'([^']+)'/g)) need.add(m[1]);
   for (const m of src('game/Training.js').matchAll(/\b(?:text|hint): '([^']+)'/g)) need.add(m[1]);
   for (const o of Object.values(CONDITIONS)) { need.add(o.name); need.add(o.desc); }
@@ -36,12 +38,12 @@ test('překlady jsou úplné', () => {
 });
 test('v kódu nabídek nezůstal nepřeložený český text', () => {
   for (const f of ['Menu.js', 'Hud.js']) for (const [i, l] of readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8').split('\n').entries()) {
-    if (/^\s*(\/\/|\/\*|\*)|^const (MODES|RESULT|BROKEN|FACE)|^  (art|he|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(l)) continue;
+    if (/^\s*(\/\/|\/\*|\*)|^const (RESULT|BROKEN|FACE)|^  (art|he|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(l)) continue;
     const rest = l.replace(/\btr\('[^']*'/g, '').replace(/data-tr="[^"]*"/g, '').replace(/'Původní nátěr'/, '').replace(/\/\/.*$/, ''); assert.ok(!/[áčďéěíňóřšťúůýž]/i.test(rest), `${f}:${i + 1} ${rest.match(/.{0,40}[áčďéěíňóřšťúůýž].{0,30}/i)?.[0]}`);
   }
 });
 test('výběr jazyka podle prohlížeče', () => {
   assert.equal(detectLang(['cs-CZ', 'en']), 'cs'); assert.equal(detectLang(['de-AT']), 'de'); assert.equal(detectLang(['fr-FR', 'pl', 'en']), 'pl'); assert.equal(detectLang(['ja']), 'en'); assert.equal(detectLang(['SK']), 'sk');
-  assert.equal(setLang('en'), 'en'); assert.equal(tr('Chybí {n} kreditů', { n: 5 }), '5 credits short'); assert.ok(tankDesc(getTank('vosa')).startsWith('The tiny')); assert.equal(inline('Light tank'), 'light tank');
+  assert.equal(setLang('en'), 'en'); assert.equal(tr('Chybí {n} oceli', { n: 5 }), '5 steel short'); assert.ok(tankDesc(getTank('vosa')).startsWith('The tiny')); assert.equal(inline('Light tank'), 'light tank');
   setLang('de'); assert.equal(inline(tr('Těžký tank')), 'Schwerer Panzer'); setLang('cs'); assert.equal(tr('Zpět'), 'Zpět'); assert.equal(tr('Neznámý text'), 'Neznámý text');
 });

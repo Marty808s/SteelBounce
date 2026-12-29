@@ -25,7 +25,7 @@ export class Showroom {
   setScreen(name) { this.screen = name; }
   update(dt, aspect) {
     this.t = (this.t || 0) + dt; const v = this.view, d = v.config.dims; if (!this.drag) this.yaw += dt * 0.07;
-    v.turret.rotation.y = Math.sin(this.t * 0.23) * 0.42; v.gun.rotation.x = -0.05 - Math.sin(this.t * 0.31) * 0.05; v.body.position.y = Math.sin(this.t * 46) * 0.0012;
+    v.turret.rotation.y = Math.sin(this.t * 0.23) * 0.42; v.gun.rotation.x = -0.05 - Math.sin(this.t * 0.31) * 0.05; v.body.position.y = v.bp.lift + Math.sin(this.t * 46) * 0.0012;
     const both = this.screen === 'tanks' && this.narrow, want = both ? 0.045 : this.screen === 'main' ? 0.2 : 0.27; // v garáži stojí tank mezi dvěma panely
     this.off = damp(this.off, aspect > 1.2 ? want : 0, 4, dt); this.r = damp(this.r || 12, (d.length * 1.62 + 1.4) * (both ? 1.45 : 1), 4, dt);
     const c = this.camera; c.fov = 36; c.position.set(Math.sin(this.yaw) * this.r, 2.5, Math.cos(this.yaw) * this.r); c.lookAt(0, 1.15, 0);

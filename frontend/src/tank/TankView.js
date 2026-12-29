@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { dress } from './dress.js';
 import { MODELS } from './models/index.js';
-import { wheelGeometry, linkGeometry, trackPath } from './runningGear.js';
+import { wheelGeometry, linkGeometry, trackPath, trackLift } from './runningGear.js';
 import { camoTile, canvasTexture } from '../utils/textures.js';
 import { damp, lerpAngle, lerp, clamp } from '../utils/math.js';
 
@@ -21,7 +21,8 @@ export function getBlueprint(config) {
   const kinds = {};
   for (const w of gear.wheels) kinds[w.kind] ||= { geo: wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base), list: [] };
   for (const w of gear.wheels) kinds[w.kind].list.push(w);
-  const bp = { config, nodes: kit.finish(), decals: kit.decals, gear, kinds, path: trackPath(gear), link: linkGeometry(gear.trackWidth, gear.pitch, config.id), paint: model.paint, tile: camoTile(config.id, model.paint) };
+  const path = trackPath(gear), lift = trackLift(kit.parts, gear, path), nodes = kit.finish();
+  const bp = { config, lift, nodes, decals: kit.decals, gear, kinds, path, link: linkGeometry(gear.trackWidth, gear.pitch, config.id), paint: model.paint, tile: camoTile(config.id, model.paint) };
   bp.link.scale(1, 1, bp.path.pitch / gear.pitch);
   cache.set(id, bp);
   return bp;
@@ -98,7 +99,7 @@ export class TankView {
       const mesh = new THREE.Mesh(geo, mats[m]); mesh.castShadow = m !== 'glass'; mesh.receiveShadow = true; nodes[n].add(mesh);
     }
     this.turret.position.set(...config.turret.pivot); this.gun.position.set(...config.gun.pivot);
-    this.gun.add(this.barrel); this.turret.add(this.gun); this.body.add(this.turret); this.group.add(this.body);
+    this.body.position.y = bp.lift; this.gun.add(this.barrel); this.turret.add(this.gun); this.body.add(this.turret); this.group.add(this.body);
     this.#decals(nodes, number, enemy);
 
     // kola a pásy
@@ -133,7 +134,10 @@ export class TankView {
 
   /** Natočí kola a posune články pásů podle ujeté dráhy. */
   updateRunning(l, r) {
-    if (l === this.lastL && r === this.lastR) return;
+    // horní část pásu, hnací a napínací kola a kladky visí na korbě, takže se naklánějí s ní; pojezdová kola zůstávají na zemi
+    const p = this.body.rotation.x, q = this.body.rotation.z, h = this.body.position.y - this.bp.lift, H = this.hang ||= { p: 0, q: 0, h: 0 }, moved = Math.abs(p - H.p) + Math.abs(q - H.q) + Math.abs(h - H.h) > 0.0015;
+    if (l === this.lastL && r === this.lastR && !moved) return; if (moved) { H.p = p; H.q = q; H.h = h; }
+    const sway = (x, z) => H.h - z * H.p + x * H.q;
     this.lastL = l; this.lastR = r;
     const { gear, path } = this.bp;
     for (const { mesh, list } of this.wheelSets) {
@@ -142,7 +146,7 @@ export class TankView {
           const s = side ? -1 : 1, d = side ? r : l;
           _q.setFromAxisAngle(_x, d / w.r + i * 0.7);
           if (side) _q.multiply(_qY); // pravá strana: totéž kolo otočené vnější stranou ven
-          _m.compose(_p.set(s * (gear.trackX + (w.x || 0)), w.y, w.z), _q, _s);
+          const x = s * (gear.trackX + (w.x || 0)); _m.compose(_p.set(x - (w.kind === 'road' || w.kind === 'inner' ? 0 : w.y * H.q * 0.7), w.y + (w.kind === 'road' || w.kind === 'inner' ? 0 : sway(x, w.z) * (w.kind === 'return' ? 1 : 0.6)), w.z), _q, _s);
           mesh.setMatrixAt(i * 2 + side, _m);
         }
       });
@@ -150,16 +154,17 @@ export class TankView {
     }
     const e = this.tracks.instanceMatrix.array, { tab, N, count, len } = path;
     // kde leží spodní větev pásu; počítá se jednou pro typ tanku
-    const lay = path.lay ||= (() => { let low = 1e9, top = -1e9, rear = 1e9, an = 0; for (let k = 0; k < N; k++) { const y = tab[k * 3 + 1]; if (y < low) { low = y; an = tab[k * 3 + 2]; } top = Math.max(top, y); } for (let k = 0; k < N; k++) if (tab[k * 3 + 1] < low + 0.04) rear = Math.min(rear, tab[k * 3]); return { low, mid: low + (top - low) * 0.42, rear, an }; })();
+    const lay = path.lay ||= (() => { let low = 1e9, top = -1e9, rear = 1e9, an = 0; for (let k = 0; k < N; k++) { const y = tab[k * 3 + 1]; if (y < low) { low = y; an = tab[k * 3 + 2]; } top = Math.max(top, y); } for (let k = 0; k < N; k++) if (tab[k * 3 + 1] < low + 0.04) rear = Math.min(rear, tab[k * 3]); return { low, top, mid: low + (top - low) * 0.42, rear, an }; })();
     let o = 0;
     for (const side of [0, 1]) {
       const d = side ? r : l, x = (side ? -1 : 1) * gear.trackX, off = (((-d / len) % 1) + 1) % 1 * N;
-const torn = this.torn && (this.torn > 0) === !side; let laid = 0; // přetržený pás: horní část sjela a leží za tankem
+      const torn = this.torn && (this.torn > 0) === !side; let laid = 0; // přetržený pás: horní část sjela a leží za tankem
       for (let i = 0; i < count; i++) {
         // sousední vzorky interpolujeme, aby pás běžel plynule i při malé rychlosti
         const f = (off + i * 16) % N, k = f | 0, t = f - k, a = k * 3, b = ((k + 1) % N) * 3;
         let z = lerp(tab[a], tab[b], t), y = lerp(tab[a + 1], tab[b + 1], t), an = lerpAngle(tab[a + 2], tab[b + 2], t), dx = 0;
         if (torn && y > lay.mid) { z = lay.rear - ++laid * path.pitch * 0.97; y = lay.low + 0.015 * Math.sin(laid * 1.3); an = lay.an + 0.05 * Math.sin(laid * 0.9); dx = Math.sin(laid * 0.32) * 0.1 * Math.min(1, laid / 6); }
+        else { const k = clamp((y - lay.low - 0.08) / (lay.top - lay.low - 0.2), 0, 1); if (k > 0) { dx -= y * H.q * k; y += sway(x, z) * k; } }
         const c = Math.cos(an), s = Math.sin(an);
         // rotace kolem X: místní Z -> (y: sin, z: cos)
         e[o] = 1; e[o + 1] = 0; e[o + 2] = 0; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = c; e[o + 6] = -s; e[o + 7] = 0;
@@ -223,7 +228,7 @@ const torn = this.torn && (this.torn > 0) === !side; let laid = 0; // přetržen
       const buzz = sim.alive ? Math.sin(performance.now() * 0.05) * 0.0012 : 0;
       [L.heave, L.vh] = spring(L.heave, L.vh, buzz - (sim.landing ? 0.12 : 0), 160, 13);
     }
-    this.slump = damp(this.slump || 0, sim.alive && sim.modules?.track > 0 ? -0.035 * sim.brokenSide : 0, 6, dt); this.body.rotation.set(L.pitch, 0, L.roll + this.slump); this.body.position.y = L.heave;
+    this.slump = damp(this.slump || 0, sim.alive && sim.modules?.track > 0 ? -0.035 * sim.brokenSide : 0, 6, dt); this.body.rotation.set(L.pitch, 0, L.roll + this.slump); this.body.position.y = L.heave + this.bp.lift;
     if (!this.dead) {
       this.turret.rotation.y = lerpAngle(p.turretYaw, sim.turretYaw, alpha);
       // poškozené dělo poklesne a má vychýlenou hlaveň
@@ -247,7 +252,7 @@ const torn = this.torn && (this.torn > 0) === !side; let laid = 0; // přetržen
       const r = this.recoil; this.barrel.position.z = -0.42 * (r > 0.85 ? (1 - r) / 0.15 : r / 0.85);
     }
     const torn = sim.alive && sim.modules.track > 0 ? sim.brokenSide : 0; if (torn !== (this.torn || 0)) { this.torn = torn; this.lastL = NaN; }
-    this.updateRunning(sim.trackL, sim.trackR);
+    this.updateRunning(sim.trackL / (this.k || 1), sim.trackR / (this.k || 1));
   }
 
   /** Zpětný ráz do odpružení podle směru děla. */

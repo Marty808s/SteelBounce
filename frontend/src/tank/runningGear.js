@@ -109,3 +109,16 @@ export function trackPath(gear) {
   }
   return { len, count, pitch, tab, N };
 }
+
+/** O kolik je potřeba nadzvednout korbu, aby pás nikde neprostupoval blatníkem (metry) */
+export function trackLift(parts, gear, path) {
+  const S = 0.05, top = new Map(), need = 0.075; let min = need;
+  for (let i = 0; i < path.N; i++) { const z = Math.round(path.tab[i * 3] / S), y = path.tab[i * 3 + 1]; top.set(z, Math.max(top.get(z) ?? -9, y)); }
+  for (const [id, list] of parts) if (id.startsWith('hull')) for (const geo of list) {
+    const P = geo.attributes.position; for (let t = 0; t < P.count; t += 3) {
+      const X = [0, 1, 2].map((i) => P.getX(t + i)), Y = [0, 1, 2].map((i) => P.getY(t + i)), Z = [0, 1, 2].map((i) => P.getZ(t + i)), nx = (Y[1] - Y[0]) * (Z[2] - Z[0]) - (Z[1] - Z[0]) * (Y[2] - Y[0]), ny = (Z[1] - Z[0]) * (X[2] - X[0]) - (X[1] - X[0]) * (Z[2] - Z[0]), nz = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]); if (Math.abs(ny) < 0.55 * Math.hypot(nx, ny, nz)) continue; // jen vodorovné plechy
+      for (let a = 0; a <= 1.001; a += 0.125) for (let b = 0; a + b <= 1.001; b += 0.125) { const c = 1 - a - b, x = Math.abs(X[0] * c + X[1] * a + X[2] * b); if (Math.abs(x - gear.trackX) > gear.trackWidth * 0.46) continue; const T = top.get(Math.round((Z[0] * c + Z[1] * a + Z[2] * b) / S)); if (T === undefined) continue; const d = Y[0] * c + Y[1] * a + Y[2] * b - T; if (d > -0.14 && d < min) min = d; }
+    }
+  }
+  return Math.min(0.15, need - min);
+}

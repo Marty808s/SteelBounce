@@ -9,6 +9,7 @@ import { AIController, DIFFICULTY } from '../ai/AIController.js';
 import { collapseObject } from '../environment/objectDefs.js';
 import { CollisionWorld } from '../physics/CollisionWorld.js';
 import { Base } from './Base.js';
+import { makeRules, NO_BASE, TIME } from './Rules.js';
 import { CONDITIONS } from '../environment/conditions.js';
 import { makeRng } from '../utils/math.js';
 
@@ -17,12 +18,12 @@ export const TICK = 1 / TICK_HZ;
 const NAMES = ['Havran', 'Jestřáb', 'Medvěd', 'Kanec', 'Zmije', 'Vlk', 'Sokol', 'Jezevec', 'Orel', 'Krkavec', 'Kuna', 'Los'];
 
 export class Match {
-  constructor({ map, humans = [{ id: 'player', tank: 'rys' }], enemies = 5, allies = 0, difficulty = 'veteran', seed = 1, timeLimit = 600, mode = 'destroy', base = map.def.base }) {
+  constructor({ map, humans = [{ id: 'player', tank: 'rys' }], enemies = 5, allies = 0, difficulty = 'veteran', seed = 1, timeLimit = null, mode = 'destroy', base = map.def.base, rules = {}, start = null, roles = null, post = 0 }) {
     this.map = map;
     this.world = { field: map.field, collision: map.collision, nav: map.nav, map };
     this.rng = makeRng(seed);
     this.time = 0;
-    this.timeLimit = timeLimit;
+    this.timeLimit = timeLimit ?? TIME[mode] ?? 600; this.mode = mode;
     this.tanks = [];
     this.byId = new Map();
     this.projectiles = [];
@@ -34,7 +35,7 @@ export class Match {
     this.weather = { view: 1, grip: 1, aim: 1, ...CONDITIONS[map.def.condition] };
     this.world.weather = this.weather;
     /** Obsazovaná základna; v režimu ničení žádná není */
-    this.base = mode === 'destroy' ? null : new Base(base);
+    this.base = NO_BASE.includes(mode) ? null : new Base(base);
     /** Ve výcviku o konci rozhoduje Training */
     this.training = mode === 'training'; if (this.training) this.base.openAt = Infinity;
     this.pvp = mode === 'pvp';
@@ -46,16 +47,53 @@ export class Match {
     const spawnP = map.def.spawns.player, spawnE = map.def.spawns.enemy;
     let ip = 0, ie = 0;
     for (const h of humans) {
-      const team = h.team ?? 0;
-      const sp = this.pvp && team % 2 === 1 ? spawnE[ie++ % spawnE.length] : spawnP[ip++ % spawnP.length];
-      const t = this.#add(new TankSim(h.id, applyUpgrades(getTank(h.tank), h.upgrades), { team, isHuman: true, name: h.name || 'Hráč' }), sp);
+      const team = h.team ?? 0, sp = this.pvp && team % 2 === 1 ? spawnE[ie++ % spawnE.length] : start || (mode === 'defend' ? [this.base.x - 16, this.base.z + 6, 1.57] : spawnP[ip++ % spawnP.length]);
+      const t = this.#add(new TankSim(h.id, applyUpgrades(getTank(h.tank), h.upgrades), { team, isHuman: true, name: h.name || 'Hráč' }), this.#place(sp));
       this.playerId ??= t.id;
     }
     this.guns = [0, 0]; // nejvýš jedno dělostřelectvo řízené počítačem na stranu
-    this.pool = tanksAround(getTank(humans[0].tank).tier, this.difficulty.tiers); // soupeři podobné síly
+    this.squads = new Map(); const T0 = getTank(humans[0].tank).tier; this.pool = NO_BASE.concat('defend').includes(mode) && mode !== 'destroy' ? this.squad(T0, this.difficulty.tiers) : tanksAround(T0, this.difficulty.tiers); // soupeři podobné síly
     const names = [...NAMES].sort(() => this.rng() - 0.5);
-    for (let i = 0; i < allies; i++) this.#bot(`a${i}`, 0, names.pop() || `Spojenec ${i}`, spawnP[ip++ % spawnP.length], i + 1);
-    for (let i = 0; i < enemies; i++) this.#bot(`e${i}`, 1, names.pop() || `Nepřítel ${i + 1}`, spawnE[i % spawnE.length], i);
+    this.names = names; this.born = 0; this.foesTotal = 0;
+    const near = start || (mode === 'defend' ? [this.base.x, this.base.z, 1.57] : null), first = mode === 'survival' ? 0 : mode === 'giant' ? Math.min(2, enemies - 1) : mode === 'defend' ? Math.max(1, Math.round(enemies * 0.5)) : enemies;
+    for (let i = 0; i < allies; i++) this.#bot(`a${i}`, 0, names.pop() || `Spojenec ${i}`, near ? this.#place([near[0] + [-12, 14, 2][i % 3], near[1] + [-13, -9, 17][i % 3], near[2] ?? 1.57]) : spawnP[ip++ % spawnP.length], i + 1);
+    for (let i = 0; i < first; i++) this.#bot(`e${i}`, 1, names.pop() || `Nepřítel ${i + 1}`, rules.spawns ? this.#place(rules.spawns[i % rules.spawns.length]) : spawnE[i % spawnE.length], i, { role: roles?.[i % roles.length] });
+    for (const b of this.bots) if (b.role === 'guard' && b.tank.team === 1) b.post = post && this.base ? { x: this.base.x, z: this.base.z, r: post } : { x: b.tank.pos.x, z: b.tank.pos.z, r: 40 };
+    /** Pravidla režimu; prosté zničení a základna žádná zvláštní nemají */
+    this.rules = makeRules(mode, this, { ...rules, enemies }); this.rules?.setup();
+  }
+
+  // ---------- pomůcky pro pravidla režimů ----------
+  /** Pět typů tanků, ze kterých se v režimech s posilami skládají soupeři (nejvýš jedno dělostřelectvo) */
+  squad(tier, up) {
+    const k = `${tier}/${up}`; if (this.squads.has(k)) return this.squads.get(k); const L = tanksAround(tier, up).map((t) => [this.rng(), t]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), out = [];
+    for (const t of L) if (out.length < 5 && (t.type !== 'spg' || !out.some((q) => q.type === 'spg'))) out.push(t); if (out.every((t) => t.type === 'spg')) out.push(getTank('vosa')); this.squads.set(k, out); return out;
+  }
+  /** Typy, které ještě můžou přijet */
+  kinds() { return [...new Set([...this.squads.values()].flat())]; }
+  emit(type, data) { this.events.push({ type, ...data }); }
+  botOf(t) { return this.bots.find((b) => b.tank === t); }
+  /** Nejbližší volné místo, kam se dá dojet */
+  freeNear(x, z) { const N = this.world.nav; if (N.isFree(x, z)) return { x, z }; for (let r = 4; r < 60; r += 4) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, p = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (N.isFree(p.x, p.z)) return p; } return { x, z }; }
+  #place([x, z, yaw = 0]) { const p = this.freeNear(x, z); return [p.x, p.z, yaw]; }
+  /** Přivede soupeře během bitvy, nejlíp tam, kde ho hráč neuvidí přijet */
+  reinforce({ tank, config, pool, role, at, name, id, capper = false } = {}) {
+    const P = this.player.pos; let sp = at && this.#place(at);
+    if (!sp) { const L = this.map.def.spawns.enemy.filter(([x, z]) => !this.tanks.some((t) => t.alive && Math.hypot(t.pos.x - x, t.pos.z - z) < 14)), far = L.filter(([x, z]) => Math.hypot(P.x - x, P.z - z) > 110); const S = far.length ? far : L.length ? L : this.map.def.spawns.enemy; sp = S[Math.floor(this.rng() * S.length)]; }
+    const n = this.names.length ? this.names.pop() : NAMES[Math.floor(this.rng() * NAMES.length)], t = this.#bot(id || `r${this.born++}`, 1, name || n, sp, Math.floor(this.rng() * 9), { config: config || (tank && getTank(tank)), pool, role }); if (capper) this.botOf(t).capper = !this.botOf(t).gunner;
+    if (role === 'guard') this.botOf(t).post = { x: sp[0], z: sp[1], r: 24 };
+    this.emit('spawn', { id: t.id }); return t;
+  }
+  /** Mezi vlnami se vrátí jeden vyřazený spojenec */
+  revive() { const w = this.tanks.find((t) => t.team === 0 && !t.isHuman && !t.alive); if (!w) return; const p = this.player.pos, role = this.botOf(w)?.role; this.despawn(w); const q = this.freeNear(p.x - 14, p.z - 12), t = this.#bot(`n${this.born++}`, 0, w.name, [q.x, q.z, this.player.yaw], 0, { config: w.config, role }); this.emit('spawn', { id: t.id }); }
+  despawn(t) { t.alive = false; this.tanks = this.tanks.filter((q) => q !== t); this.bots = this.bots.filter((b) => b.tank !== t); this.emit('despawn', { id: t.id }); }
+  /** Uklidí nejstarší vraky, aby jich na bojišti nezůstaly desítky */
+  clearWrecks(keep) { const W = this.tanks.filter((t) => !t.alive && t.team === 1 && !t.marked); for (const t of W.slice(0, Math.max(0, W.length - keep))) this.despawn(t); }
+  /** Povel spojencům: follow | attack | hold | free. Vrací, kdo ho přijal. */
+  order(type, { x, z, target = null } = {}) {
+    const who = this.bots.filter((b) => b.tank.team === this.player.team && b.tank.alive); if (!who.length) return who;
+    who.forEach((b, i) => b.obey(type === 'free' ? null : { type, x, z, target, i, until: this.time + (type === 'attack' ? 45 : 90) }));
+    this.orderType = type === 'free' ? null : type; this.orderUntil = this.time + (type === 'attack' ? 45 : 90); this.emit('order', { order: type, by: who[0].tank.id, n: who.length }); return who;
   }
 
   #add(tank, sp) {
@@ -64,14 +102,16 @@ export class Match {
     this.byId.set(tank.id, tank);
     return tank;
   }
-  #bot(id, team, name, sp, i) {
-    let cfg; do cfg = this.pool[(i + Math.floor(this.rng() * this.pool.length)) % this.pool.length]; while (cfg.type === 'spg' && this.guns[team] >= 1);
+  #bot(id, team, name, sp, i, { config = null, pool = this.pool, role = null } = {}) {
+    let cfg = config, k = 0; const busy = team === 1 ? this.bots.filter((b) => b.tank.alive && b.tank.team === 1 && b.gunner).length : this.guns[0]; // dělostřelectvo nejvýš jedno živé na stranu
+    if (!cfg) do cfg = pool[(i + Math.floor(this.rng() * pool.length)) % pool.length]; while (cfg.type === 'spg' && busy >= 1 && ++k < 60);
     if (cfg.type === 'spg') this.guns[team]++;
+    if (team === 1) this.foesTotal++;
     const t = this.#add(new TankSim(id, cfg, { team, name }), sp);
     if (team === 1) t.damageScale = this.difficulty.damage;
-    const ai = new AIController(t, this, this.difficulty, makeRng(Math.floor(this.rng() * 1e9)));
+    const ai = new AIController(t, this, this.difficulty, makeRng(Math.floor(this.rng() * 1e9)), role);
     ai.capper = !!this.base && i % 3 === 1 && cfg.type !== 'spg'; // každý třetí tank jde obsazovat
-    this.bots.push(ai);
+    this.bots.push(ai); return t;
   }
 
   /** Nehybný cíl do výcviku */
@@ -103,11 +143,11 @@ export class Match {
       while (t.fixed.length) this.events.push({ type: 'module', id: t.id, module: t.fixed.pop(), on: false });
       if (cmd.fire && t.canFire()) this.#fire(t);
     }
-    this.#separateTanks();
+    this.#separateTanks(dt);
     this.#stepProjectiles(dt);
     if (active) {
       if (this.base) { const e = this.base.step(dt, this.time, this.tanks); if (e) this.events.push(e); }
-      if (!this.training) this.#checkEnd();
+      this.rules?.step(dt); if (!this.training && this.state === 'running') this.#checkEnd();
     }
   }
 
@@ -252,8 +292,8 @@ export class Match {
     }
   }
 
-  #separateTanks() {
-    const T = this.tanks;
+  #separateTanks(dt) {
+    const T = this.tanks, rub = 0.97 ** (60 * dt); // tření nezávislé na délce kroku
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
       const a = T[i], b = T[j];
       if (a.pos.distanceToSquared(b.pos) > 144) continue;
@@ -265,7 +305,7 @@ export class Match {
         const k = (m - d) / d, wa = mb / (ma + mb);
         a.pos.x += dx * k * wa * 0.5; a.pos.z += dz * k * wa * 0.5;
         b.pos.x -= dx * k * (1 - wa) * 0.5; b.pos.z -= dz * k * (1 - wa) * 0.5;
-        a.speed *= 0.97; b.speed *= 0.97;
+        a.speed *= rub; b.speed *= rub;
       }
     }
   }
@@ -280,7 +320,10 @@ export class Match {
       return;
     }
     const humansAlive = this.tanks.some((t) => t.isHuman && t.alive);
+    const r = humansAlive && this.rules?.check();
     if (!humansAlive) this.#end('lost', 'dead');
+    else if (r) this.#end(...r);
+    else if (this.rules) { if (this.time >= this.timeLimit) this.#end(...this.rules.timeout()); }
     else if (this.alive(1) === 0) this.#end('won', 'destroy');
     else if (this.base?.points >= 100) this.#end(this.base.owner === 0 ? 'won' : 'lost', 'capture');
     else if (this.time >= this.timeLimit) this.#end('draw', 'time');

@@ -15,9 +15,10 @@ if errorlevel 1 goto failed
 :run
 echo.
 echo  Hra se za chvili otevre v prohlizeci.
+echo  Spusti se i server pro online hru.
 echo  Toto okno nech otevrene, dokud hrajes. Zavrenim okna hru vypnes.
 echo.
-call npm run dev -- --open
+call npx concurrently --kill-others --names hra,server "npm run dev -w frontend -- --open" "npm run dev -w backend"
 if errorlevel 1 goto failed
 goto end
 
