@@ -32,18 +32,6 @@ export function applySnapshot(match, snap) {
   }
   match.projectiles = snap.p.map(([id, owner, p, v]) => ({ id, owner, pos: new Vector3(...p), vel: new Vector3(...v), life: 5 }));
 }
-/** Colyseus stav místnosti -> stejný snímek, jaký umí applySnapshot */
-export function stateToSnapshot(state) {
-  const players = [...(state.players?.values?.() || [])];
-  const shots = [...(state.projectiles?.values?.() || [])];
-  return {
-    t: state.time, s: state.matchState,
-    k: players.map((p) => [p.id, [p.x, p.y, p.z], [p.qx, p.qy, p.qz, p.qw], p.yaw, p.speed, p.turretYaw, p.gunPitch, p.hp, p.reload, p.alive ? 1 : 0, [p.track, p.engine, p.gun], p.shell]),
-    b: 0,
-    p: shots.map((p) => [p.id, p.owner, [p.x, p.y, p.z], [p.vx, p.vy, p.vz]]),
-  };
-}
-
 const asVec = (v) => (Array.isArray(v) ? new Vector3(v[0], v[1], v[2]) : v && typeof v === 'object' && 'x' in v ? new Vector3(v.x, v.y, v.z) : v);
 
 /** Události ze serveru zpět na Vector3, které čeká vykreslení */

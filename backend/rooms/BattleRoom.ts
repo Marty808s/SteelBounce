@@ -1,14 +1,17 @@
 import { Room, type Client } from "colyseus";
 import { Vector3 } from "three";
-import { Match, TICK, TICK_HZ } from "../../frontend/src/game/Match.js";
+import { Match, TICK } from "../../frontend/src/game/Match.js";
 import { buildMapData } from "../../frontend/src/environment/MapData.js";
 import { MAPS, getMap } from "../../frontend/src/environment/maps/index.js";
 import { getTank } from "../../frontend/src/tank/TankRegistry.js";
 import { makeCommand } from "../../frontend/src/tank/TankSim.js";
-import { BattleState, ProjectileState, TankState } from "./BattleState.js";
+import { BattleState, TankState } from "./BattleState.js";
 
 const MAX_TEAM = 4;
 const MIN_PLAYERS = 2;
+/** Kolikrát za sekundu se počítá a kolikrát se posílá stav; mezi stavy si prohlížeč pohyb dopočítá */
+const LOOP_HZ = 60;
+const PATCH_HZ = 30;
 /** Odpočet před bitvou, když je místnost plná nebo ji zakladatel spustí (sekundy) */
 const START_WAIT = 5;
 /** Jak dlouho má hráč po výpadku na návrat (sekundy) */
@@ -16,6 +19,7 @@ const RECONNECT_WAIT = 20;
 
 type JoinOptions = { name?: string; tank?: string; size?: number };
 type CommandMessage = {
+  seq?: number;
   throttle?: number;
   steer?: number;
   brake?: boolean;
@@ -64,6 +68,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   state = new BattleState();
   match: Match | null = null;
   commands = new Map<string, ReturnType<typeof makeCommand>>();
+  acks = new Map<string, { seq: number; age: number }>();
+  acc = 0;
   countdownTimer: { clear: () => void } | null = null;
 
   messages = {
@@ -81,7 +87,12 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       cmd.repair = !!message?.repair;
       cmd.shell = message?.shell ? 1 : 0;
       if (message?.aim) cmd.aim = new Vector3(Number(message.aim.x) || 0, Number(message.aim.y) || 0, Number(message.aim.z) || 0);
+      // stisk, podle kterého server ještě nepočítal, se novějším povelem nesmí ztratit
+      const waiting = this.acks.get(client.sessionId)?.age === 0 ? this.commands.get(client.sessionId) : null;
+      if (waiting?.fire) cmd.fire = true;
+      if (waiting?.repair) cmd.repair = true;
       this.commands.set(client.sessionId, cmd);
+      this.acks.set(client.sessionId, { seq: Number(message?.seq) || 0, age: 0 });
     },
   };
 
@@ -182,15 +193,21 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.state.phase = "running";
     this.setMetadata({ size: this.state.size, mapId: this.state.mapId, phase: "running" });
     this.#sync();
-    this.patchRate = 1000 / TICK_HZ;
-    this.setTimestep(() => this.#tick(), 1000 / TICK_HZ);
+    this.patchRate = 1000 / PATCH_HZ;
+    this.setTimestep((ms) => this.#tick(ms), 1000 / LOOP_HZ);
   }
 
-  #tick(): void {
+  /** Časovač serveru není přesný (hlavně na Windows), proto se počítá podle skutečně uplynulého času. */
+  #tick(ms: number): void {
     if (!this.match || this.state.phase !== "running") return;
-    this.match.step(this.commands, TICK);
+    this.acc = Math.min(this.acc + ms / 1000, 0.25);
+    while (this.acc >= TICK && this.match.state === "running") {
+      this.acc -= TICK;
+      this.match.step(this.commands, TICK);
+      for (const ack of this.acks.values()) ack.age += TICK;
+    }
     const events = this.match.drain();
-    if (events.length) this.broadcast("events", events.map((event) => packEvent(event as Record<string, unknown>)));
+    if (events.length) this.broadcast("events", { t: this.match.time, list: events.map((event) => packEvent(event as Record<string, unknown>)) });
     this.#sync();
     if (this.match.state !== "running") this.state.phase = "ended";
   }
@@ -227,25 +244,12 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       row.track = tank.modules.track;
       row.engine = tank.modules.engine;
       row.gun = tank.modules.gun;
+      row.side = tank.brokenSide;
+      row.cooldown = tank.repairCooldown;
+      const ack = this.acks.get(tank.id);
+      row.ack = ack?.seq ?? 0;
+      row.ackAge = ack?.age ?? 0;
       this.state.players.set(tank.id, row);
-    }
-
-    const live = new Set(this.match.projectiles.map((shot) => String(shot.id)));
-    for (const key of [...this.state.projectiles.keys()]) {
-      if (!live.has(key)) this.state.projectiles.delete(key);
-    }
-    for (const shot of this.match.projectiles) {
-      const key = String(shot.id);
-      const row = this.state.projectiles.get(key) ?? new ProjectileState();
-      row.id = shot.id;
-      row.owner = shot.owner;
-      row.x = shot.pos.x;
-      row.y = shot.pos.y;
-      row.z = shot.pos.z;
-      row.vx = shot.vel.x;
-      row.vy = shot.vel.y;
-      row.vz = shot.vel.z;
-      this.state.projectiles.set(key, row);
     }
   }
 }

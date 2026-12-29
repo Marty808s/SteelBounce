@@ -15,6 +15,20 @@ import { makeRng } from '../utils/math.js';
 
 export const TICK_HZ = 144;
 export const TICK = 1 / TICK_HZ;
+/** Dva tanky se odtlačí podle hmotnosti. both = false posune jen první (online se druhý řídí serverem) */
+export function separatePair(a, b, rub, both = true) {
+  if (a.pos.distanceToSquared(b.pos) > 144) return;
+  for (const ca of a.circles()) for (const cb of b.circles()) {
+    const dx = ca.x - cb.x, dz = ca.z - cb.z, d = Math.hypot(dx, dz) || 0.01, m = ca.r + cb.r;
+    if (d >= m) continue;
+    const ma = a.alive ? a.config.stats.mass : a.config.stats.mass * 3;
+    const mb = b.alive ? b.config.stats.mass : b.config.stats.mass * 3;
+    const k = (m - d) / d, wa = mb / (ma + mb);
+    a.pos.x += dx * k * wa * 0.5; a.pos.z += dz * k * wa * 0.5; a.speed *= rub;
+    if (!both) continue;
+    b.pos.x -= dx * k * (1 - wa) * 0.5; b.pos.z -= dz * k * (1 - wa) * 0.5; b.speed *= rub;
+  }
+}
 const NAMES = ['Havran', 'Jestřáb', 'Medvěd', 'Kanec', 'Zmije', 'Vlk', 'Sokol', 'Jezevec', 'Orel', 'Krkavec', 'Kuna', 'Los'];
 
 export class Match {
@@ -295,18 +309,7 @@ export class Match {
   #separateTanks(dt) {
     const T = this.tanks, rub = 0.97 ** (60 * dt); // tření nezávislé na délce kroku
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
-      const a = T[i], b = T[j];
-      if (a.pos.distanceToSquared(b.pos) > 144) continue;
-      for (const ca of a.circles()) for (const cb of b.circles()) {
-        const dx = ca.x - cb.x, dz = ca.z - cb.z, d = Math.hypot(dx, dz) || 0.01, m = ca.r + cb.r;
-        if (d >= m) continue;
-        const ma = a.alive ? a.config.stats.mass : a.config.stats.mass * 3;
-        const mb = b.alive ? b.config.stats.mass : b.config.stats.mass * 3;
-        const k = (m - d) / d, wa = mb / (ma + mb);
-        a.pos.x += dx * k * wa * 0.5; a.pos.z += dz * k * wa * 0.5;
-        b.pos.x -= dx * k * (1 - wa) * 0.5; b.pos.z -= dz * k * (1 - wa) * 0.5;
-        a.speed *= rub; b.speed *= rub;
-      }
+      separatePair(T[i], T[j], rub);
     }
   }
 

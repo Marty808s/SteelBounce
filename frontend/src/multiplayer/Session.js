@@ -3,7 +3,8 @@
 // a stav přebírá ze synchronizované místnosti.
 import { Client } from '@colyseus/sdk';
 import { Match, TICK } from '../game/Match.js';
-import { applySnapshot, reviveEvent, stateToSnapshot } from './protocol.js';
+import { reviveEvent } from './protocol.js';
+import { OnlineSync, copyRow } from './Sync.js';
 import { SERVER_URL } from './online.js';
 import { collapseObject } from '../environment/objectDefs.js';
 import { makeCommand } from '../tank/TankSim.js';
@@ -28,14 +29,9 @@ export class OnlineSession {
     this.room = room;
     this.match = match;
     this.match.playerId = room.sessionId;
-    this.acc = 0;
-    this.alpha = 1;
-    this.interval = TICK;
-    this.lastPatch = 0;
-    this.pending = [];
-    this.room.onMessage('events', (list) => {
-      for (const event of list || []) this.pending.push(reviveEvent(event));
-    });
+    this.sync = new OnlineSync(match);
+    this.sendT = 0; this.once = {};
+    this.room.onMessage('events', ({ t, list }) => this.sync.events(t, (list || []).map(reviveEvent)));
     this.room.onStateChange(() => this.#onPatch());
     /** Server spadl nebo se přerušilo připojení; Game nastaví, co se má stát */
     this.onLost = null;
@@ -45,8 +41,7 @@ export class OnlineSession {
     this.room.onDrop(() => { this.offline = true; });
     this.room.onReconnect(() => { this.offline = false; });
     this.room.onLeave(() => { this.offline = false; if (!this.closed && this.match.state === 'running') this.onLost?.(); });
-    this.#apply();
-    for (const tank of this.match.tanks) tank.savePrev();
+    this.#onPatch();
   }
 
   static async connect({ name, tank, size = 1 }) {
@@ -61,25 +56,31 @@ export class OnlineSession {
     return { mapId: room.state.mapId, seed: room.state.seed, humans };
   }
 
-  sendCommand(cmd) {
-    if (this.offline) return;
+  get alpha() { return this.sync.alpha; }
+
+  sendCommand(cmd) { this.cmd = cmd; if (cmd.fire) this.once.fire = true; if (cmd.repair) this.once.repair = true; }
+
+  /** Povely odcházejí 60× za sekundu; krátké stisky mezi tím se neztratí */
+  #send(cmd) {
+    const seq = this.sync.sent_(cmd);
     this.room.send('cmd', {
-      throttle: cmd.throttle, steer: cmd.steer, brake: cmd.brake, fire: cmd.fire, repair: cmd.repair, shell: cmd.shell,
+      seq, throttle: cmd.throttle, steer: cmd.steer, brake: cmd.brake, fire: cmd.fire || !!this.once.fire, repair: cmd.repair || !!this.once.repair, shell: cmd.shell,
       aim: cmd.aim ? { x: cmd.aim.x, y: cmd.aim.y, z: cmd.aim.z } : null,
     });
+    this.once = {};
   }
 
   update(dt) {
-    this.acc += Math.min(dt, 0.1);
-    this.alpha = Math.min(1, this.acc / this.interval);
-    if (!this.pending.length) return;
-    const list = this.pending.splice(0);
+    this.sendT += dt; if (this.offline) this.once = {};
+    if (this.cmd && !this.offline && this.sendT >= 1 / 61) { this.sendT = Math.min(this.sendT - 1 / 61, 1 / 61); this.#send(this.cmd); }
+    const list = this.sync.update(dt, performance.now() / 1000, this.offline ? null : this.cmd);
     for (const e of list) this.#track(e);
     this.match.events.push(...list);
+    if (this.sync.ended && this.match.state === 'running') this.#end(this.sync.ended);
   }
 
   /** Pauza: tank na serveru nesmí jet dál podle posledního povelu */
-  halt() { this.sendCommand(makeCommand()); }
+  halt() { this.once = {}; this.cmd = makeCommand(); if (!this.offline) this.#send(this.cmd); }
 
   /** Statistiky do výsledků a rozbité objekty, aby zaměřovač neviděl překážky, které už nestojí */
   #track(e) {
@@ -98,33 +99,16 @@ export class OnlineSession {
   }
 
   #onPatch() {
-    const now = performance.now();
-    if (this.lastPatch) {
-      const gap = (now - this.lastPatch) / 1000;
-      if (gap > 0.002 && gap < 0.2) this.interval = this.interval * 0.85 + gap * 0.15;
-    }
-    this.lastPatch = now;
-    this.acc = 0;
-    this.#apply();
+    const state = this.room.state; if (!state?.players) return;
+    const rows = new Map(); for (const p of state.players.values()) rows.set(p.id, copyRow(p));
+    this.sync.snapshot({ t: state.time, state: state.phase === 'ended' && state.matchState === 'running' ? 'draw' : state.matchState, reason: state.reason, winner: state.winnerTeam, rows }, performance.now() / 1000);
   }
 
-  #apply() {
-    const state = this.room.state;
-    if (!state?.players) return;
-    applySnapshot(this.match, stateToSnapshot(state));
-    if (state.phase === 'ended' || state.matchState !== 'running') {
-      const me = this.match.player;
-      if (state.matchState === 'draw' || state.winnerTeam < 0) {
-        this.match.state = 'draw';
-        this.match.reason = state.reason || 'time';
-      } else if (me && me.team === state.winnerTeam) {
-        this.match.state = 'won';
-        this.match.reason = me.alive ? 'destroy' : state.reason || 'destroy';
-      } else {
-        this.match.state = 'lost';
-        this.match.reason = me && !me.alive ? 'dead' : 'destroy';
-      }
-    }
+  #end(s) {
+    const m = this.match, me = m.player;
+    if (s.state === 'draw' || s.winner < 0) { m.state = 'draw'; m.reason = s.reason || 'time'; }
+    else if (me && me.team === s.winner) { m.state = 'won'; m.reason = me.alive ? 'destroy' : s.reason || 'destroy'; }
+    else { m.state = 'lost'; m.reason = me && !me.alive ? 'dead' : 'destroy'; }
   }
 
   dispose() {

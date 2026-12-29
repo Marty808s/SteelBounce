@@ -24,20 +24,14 @@ export const TankState = schema({
   track: t.number().default(0),
   engine: t.number().default(0),
   gun: t.number().default(0),
+  /** Strana přetrženého pásu a čekání na další okamžitou opravu */
+  side: t.number().default(1),
+  cooldown: t.number().default(0),
+  /** Poslední přijatý povel hráče a jak dlouho už podle něj server počítá */
+  ack: t.number().default(0),
+  ackAge: t.number().default(0),
 }, "TankState");
 export type TankState = SchemaType<typeof TankState>;
-
-export const ProjectileState = schema({
-  id: t.number().default(0),
-  owner: t.string().default(""),
-  x: t.number().default(0),
-  y: t.number().default(0),
-  z: t.number().default(0),
-  vx: t.number().default(0),
-  vy: t.number().default(0),
-  vz: t.number().default(0),
-}, "ProjectileState");
-export type ProjectileState = SchemaType<typeof ProjectileState>;
 
 export const BattleState = schema({
   phase: t.string().default("lobby"),
@@ -54,6 +48,5 @@ export const BattleState = schema({
   reason: t.string().default(""),
   winnerTeam: t.number().default(-1),
   players: t.map(TankState),
-  projectiles: t.map(ProjectileState),
 }, "BattleState");
 export type BattleState = SchemaType<typeof BattleState>;
