@@ -32,7 +32,7 @@ export function separatePair(a, b, rub, both = true) {
 const NAMES = ['Havran', 'Jestřáb', 'Medvěd', 'Kanec', 'Zmije', 'Vlk', 'Sokol', 'Jezevec', 'Orel', 'Krkavec', 'Kuna', 'Los'];
 
 export class Match {
-  constructor({ map, humans = [{ id: 'player', tank: 'rys' }], enemies = 5, allies = 0, difficulty = 'veteran', seed = 1, timeLimit = null, mode = 'destroy', base = map.def.base, rules = {}, start = null, roles = null, post = 0 }) {
+  constructor({ map, humans = [{ id: 'player', tank: 'rys' }], enemies = 5, allies = 0, difficulty = 'veteran', seed = 1, timeLimit = null, mode = 'destroy', base = map.def.base, rules = {}, start = null, roles = null, post = 0, crews = /** @type {any[]} */ ([]) }) {
     this.map = map;
     this.world = { field: map.field, collision: map.collision, nav: map.nav, map };
     this.rng = makeRng(seed);
@@ -73,6 +73,8 @@ export class Match {
     for (let i = 0; i < allies; i++) this.#bot(`a${i}`, 0, names.pop() || `Spojenec ${i}`, near ? this.#place([near[0] + [-12, 14, 2][i % 3], near[1] + [-13, -9, 17][i % 3], near[2] ?? 1.57]) : spawnP[ip++ % spawnP.length], i + 1);
     for (let i = 0; i < first; i++) this.#bot(`e${i}`, 1, names.pop() || `Nepřítel ${i + 1}`, rules.spawns ? this.#place(rules.spawns[i % rules.spawns.length]) : spawnE[i % spawnE.length], i, { role: roles?.[i % roles.length] });
     for (const b of this.bots) if (b.role === 'guard' && b.tank.team === 1) b.post = post && this.base ? { x: this.base.x, z: this.base.z, r: post } : { x: b.tank.pos.x, z: b.tank.pos.z, r: 40 };
+    /** Online: volná místa v týmech řídí počítač */
+    for (const [i, q] of crews.entries()) { const t = this.#bot(q.id, q.team, q.name, this.#place(q.team % 2 ? spawnE[ie++ % spawnE.length] : spawnP[ip++ % spawnP.length]), i, { config: getTank(q.tank) }); t.damageScale = q.scale ?? 1; }
     /** Pravidla režimu; prosté zničení a základna žádná zvláštní nemají */
     this.rules = makeRules(mode, this, { ...rules, enemies }); this.rules?.setup();
   }
@@ -108,6 +110,12 @@ export class Match {
     const who = this.bots.filter((b) => b.tank.team === this.player.team && b.tank.alive); if (!who.length) return who;
     who.forEach((b, i) => b.obey(type === 'free' ? null : { type, x, z, target, i, until: this.time + (type === 'attack' ? 45 : 90) }));
     this.orderType = type === 'free' ? null : type; this.orderUntil = this.time + (type === 'attack' ? 45 : 90); this.emit('order', { order: type, by: who[0].tank.id, n: who.length }); return who;
+  }
+
+  /** Online: spoluhráč volá na tanky řízené počítačem ve svém týmu */
+  rally(type, leader) {
+    const who = this.bots.filter((b) => b.tank.team === leader.team && b.tank.alive).sort((a, b) => a.tank.pos.distanceToSquared(leader.pos) - b.tank.pos.distanceToSquared(leader.pos)).slice(0, 2);
+    who.forEach((b, i) => b.obey({ type, x: leader.pos.x, z: leader.pos.z, target: null, leader, i, until: this.time + 40 })); return who.length;
   }
 
   #add(tank, sp) {
@@ -317,7 +325,9 @@ export class Match {
     if (this.pvp) {
       const living = this.tanks.filter((t) => t.alive);
       const teams = new Set(living.map((t) => t.team));
+      const force = (k) => this.tanks.reduce((s, t) => s + (t.team === k && t.alive ? t.hp / t.maxHp : 0), 0);
       if (!living.length) { this.winnerTeam = -1; this.#end('draw', 'dead'); }
+      else if (this.bots.length && teams.size > 1 && !living.some((t) => t.isHuman)) { this.winnerTeam = force(1) > force(0) ? 1 : 0; this.#end('won', 'destroy'); } // bojují už jen počítače
       else if (this.tanks.length > 1 && teams.size === 1) { this.winnerTeam = living[0].team; this.#end('won', 'destroy'); }
       else if (this.time >= this.timeLimit) { this.winnerTeam = -1; this.#end('draw', 'time'); }
       return;

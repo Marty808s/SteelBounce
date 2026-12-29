@@ -3,5 +3,6 @@ import udoli from './udoli.js';
 import zima from './zima.js';
 import mesto from './mesto.js';
 import pevnost from './pevnost.js';
-export const MAPS = [udoli, pevnost, zima, mesto];
+import pristav from './pristav.js';
+export const MAPS = [udoli, pevnost, zima, mesto, pristav];
 export const getMap = (id) => MAPS.find((m) => m.id === id) || MAPS[0];

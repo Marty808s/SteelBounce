@@ -4,6 +4,10 @@ export const TankState = schema({
   id: t.string().default(""),
   name: t.string().default(""),
   tank: t.string().default("vosa"),
+  /** Řízený počítačem */
+  bot: t.boolean().default(false),
+  /** Čeká v místnosti, neprohlíží si výsledky minulé bitvy */
+  ready: t.boolean().default(true),
   team: t.number().default(0),
   x: t.number().default(0),
   y: t.number().default(0),
@@ -37,6 +41,21 @@ export const BattleState = schema({
   phase: t.string().default("lobby"),
   /** Kolik sekund zbývá do začátku; 0 = čeká se na dalšího hráče */
   countdown: t.number().default(0),
+  /** Kód, kterým se do místnosti připojí kamarádi */
+  code: t.string().default(""),
+  /** Místnost pro pozvané; jinak rychlá hra s kýmkoli */
+  invite: t.boolean().default(false),
+  /** Všichni hráči v jednom týmu proti počítači */
+  coop: t.boolean().default(false),
+  /** Volná místa doplní počítač */
+  bots: t.boolean().default(true),
+  difficulty: t.string().default("veteran"),
+  /** Zvolená mapa, nebo "random" */
+  mapChoice: t.string().default("random"),
+  /** Rychlá hra: za kolik sekund se volná místa doplní počítačem */
+  wait: t.number().default(0),
+  /** Kolikátá bitva v téhle místnosti */
+  round: t.number().default(0),
   /** Hráčů v jednom týmu: 1 až 4 */
   size: t.number().default(1),
   /** Kdo smí spustit bitvu dřív, než se místnost naplní */

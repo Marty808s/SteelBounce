@@ -6,6 +6,7 @@ import { Match, TICK } from '../game/Match.js';
 import { reviveEvent } from './protocol.js';
 import { OnlineSync, copyRow } from './Sync.js';
 import { SERVER_URL } from './online.js';
+import { tr } from '../i18n.js';
 import { collapseObject } from '../environment/objectDefs.js';
 import { makeCommand } from '../tank/TankSim.js';
 
@@ -31,8 +32,11 @@ export class OnlineSession {
     this.match.playerId = room.sessionId;
     this.sync = new OnlineSync(match);
     this.sendT = 0; this.once = {};
-    this.room.onMessage('events', ({ t, list }) => this.sync.events(t, (list || []).map(reviveEvent)));
-    this.room.onStateChange(() => this.#onPatch());
+    // místnost přežije víc bitev, stará relace už po konci nesmí nic poslouchat
+    this.patch = () => this.#onPatch();
+    this.offEvents = this.room.onMessage('events', ({ t, list }) => this.sync.events(t, (list || []).map(reviveEvent)));
+    this.offSay = this.room.onMessage('say', ({ id, k }) => this.match.events.push({ type: 'say', id, k }));
+    this.room.onStateChange(this.patch);
     /** Server spadl nebo se přerušilo připojení; Game nastaví, co se má stát */
     this.onLost = null;
     /** Krátký výpadek: knihovna se připojuje zpět sama, server na hráče 20 s čeká */
@@ -44,15 +48,16 @@ export class OnlineSession {
     this.#onPatch();
   }
 
-  static async connect({ name, tank, size = 1 }) {
-    const client = new Client(SERVER_URL);
-    const room = await client.joinOrCreate('battle', { name, tank, size });
+  /** Rychlá hra (size), nová místnost pro pozvané (invite), nebo připojení kódem (code) */
+  static async connect({ name, tank, size = 1, code = null, invite = null }) {
+    const client = new Client(SERVER_URL), me = { name, tank };
+    const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size }));
     if (!room.state?.players) await new Promise((resolve) => room.onStateChange.once(resolve));
     return room;
   }
 
   static createMatch(room) {
-    const humans = [...room.state.players.values()].map((p) => ({ id: p.id, tank: p.tank, name: p.name, team: p.team }));
+    const humans = [...room.state.players.values()].map((p) => ({ id: p.id, tank: p.tank, name: p.bot ? tr(p.name) : p.name, team: p.team }));
     return { mapId: room.state.mapId, seed: room.state.seed, humans };
   }
 
@@ -99,7 +104,7 @@ export class OnlineSession {
   }
 
   #onPatch() {
-    const state = this.room.state; if (!state?.players) return;
+    const state = this.room.state; if (!state?.players || this.closed || state.phase === 'lobby' || (this.round ??= state.round) !== state.round) return;
     const rows = new Map(); for (const p of state.players.values()) rows.set(p.id, copyRow(p));
     this.sync.snapshot({ t: state.time, state: state.phase === 'ended' && state.matchState === 'running' ? 'draw' : state.matchState, reason: state.reason, winner: state.winnerTeam, rows }, performance.now() / 1000);
   }
@@ -111,8 +116,10 @@ export class OnlineSession {
     else { m.state = 'lost'; m.reason = me && !me.alive ? 'dead' : 'destroy'; }
   }
 
-  dispose() {
-    this.closed = true;
-    this.room.leave();
+  /** keep = hráč zůstává v místnosti a čeká na odvetu */
+  dispose(keep = false) {
+    if (this.closed) return; this.closed = true;
+    this.offEvents?.(); this.offSay?.(); this.room.onStateChange.remove(this.patch);
+    if (!keep) this.room.leave();
   }
 }

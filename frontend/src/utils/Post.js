@@ -37,7 +37,7 @@ export class Post {
         { // doostření: zvýrazní drobnosti, ale nepřekročí okolní jas, takže kolem hran nejsou lemy
           vec2 px=1./vec2(textureSize(tC,0)); vec3 m=sq(c), a=sq(texture2D(tC,vU+vec2(px.x,0.)).rgb), b=sq(texture2D(tC,vU-vec2(px.x,0.)).rgb), d=sq(texture2D(tC,vU+vec2(0.,px.y)).rgb), e=sq(texture2D(tC,vU-vec2(0.,px.y)).rgb);
           vec3 lo=min(m,min(min(a,b),min(d,e))), hi=max(m,max(max(a,b),max(d,e))); m=clamp(m+(m-(a+b+d+e)*.25)*.75,lo,hi); c=m/max(1.-m,1e-3); }
-        ${ultra ? 'float gy=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(gy),c,1.1),0.); c=mix(c,c*c*(3.-2.*min(c,vec3(1.))),.12*step(gy,1.));' : ''} float q=length(vU-.5); c*=1.-smoothstep(.45,.95,q)*.28; gl_FragColor=vec4(c,1.);
+        ${'float gy=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(gy),c,1.1),0.); c=mix(c,c*c*(3.-2.*min(c,vec3(1.))),.12*step(gy,1.)); c*=1.+.16*exp(-gy*9.);'} float q=length(vU-.5); c*=1.-smoothstep(.45,.95,q)*.28; gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });

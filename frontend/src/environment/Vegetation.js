@@ -1,9 +1,10 @@
 // Stromy, keře, kameny a tráva. Vše instancované; stromy mají dvě úrovně detailu.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng } from '../utils/math.js';
 import { patchSnow, snowy } from '../utils/snow.js';
 import { canvasTexture, surfaceTile, rgb } from '../utils/textures.js';
+import { Noise2D } from '../utils/math.js';
 
 // ---------- textury listoví (kreslené na canvas) ----------
 const leafTex = {
@@ -21,11 +22,11 @@ const leafTex = {
   }),
   list: (hue) => canvasTexture(512, 512, (g) => { // větvička s jednotlivými listy, nepravidelný okraj
     const r = makeRng(9), leaf = (x, y, a, s, k) => {
-      g.save(); g.translate(x, y); g.rotate(a); const c = hue.map((h) => h * k), gr = g.createLinearGradient(0, -s * 0.5, 0, s * 0.5); gr.addColorStop(0, `rgb(${c[0] * 1.12},${c[1] * 1.12},${c[2]})`); gr.addColorStop(1, `rgb(${c[0] * 0.8},${c[1] * 0.8},${c[2] * 0.85})`); g.fillStyle = gr;
-      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(s * 0.45, -s * 0.48, s, 0); g.quadraticCurveTo(s * 0.45, s * 0.48, 0, 0); g.fill(); g.strokeStyle = `rgba(${c[0] * 1.35},${c[1] * 1.35},${c[2] * 1.2},.5)`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 0.9, 0); g.stroke(); g.restore();
+      g.save(); g.translate(x, y); g.rotate(a); const c = hue.map((h) => h * k), gr = g.createLinearGradient(0, -s * 0.5, 0, s * 0.5); gr.addColorStop(0, `rgb(${c[0] * 1.08},${c[1] * 1.06},${c[2]})`); gr.addColorStop(1, `rgb(${c[0] * 0.9},${c[1] * 0.92},${c[2] * 0.94})`); g.fillStyle = gr;
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(s * 0.45, -s * 0.48, s, 0); g.quadraticCurveTo(s * 0.45, s * 0.48, 0, 0); g.fill(); g.strokeStyle = `rgba(${c[0] * 1.15},${c[1] * 1.15},${c[2] * 1.1},.35)`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 0.9, 0); g.stroke(); g.restore();
     };
     const twigs = []; for (let i = 0; i < 15; i++) { const a = i / 15 * 6.28 + r() * 0.35, l = 120 + r() * 118; twigs.push([a, l]); g.strokeStyle = '#4c3d2b'; g.lineWidth = 4; g.beginPath(); g.moveTo(256, 256); g.quadraticCurveTo(256 + Math.cos(a + 0.2) * l * 0.5, 256 + Math.sin(a + 0.2) * l * 0.5, 256 + Math.cos(a) * l, 256 + Math.sin(a) * l); g.stroke(); }
-    for (let layer = 0; layer < 3; layer++) for (const [a, l] of twigs) for (let t = 0.12; t < 1.02; t += 0.062) for (const s of [-1, 1]) { if (r() < 0.12) continue; const q = a + 0.2 * (1 - t), x = 256 + Math.cos(q) * l * t + (r() - 0.5) * 26, y = 256 + Math.sin(q) * l * t + (r() - 0.5) * 26; leaf(x, y, a + s * (0.5 + r() * 0.8), 17 + r() * 13, 0.5 + layer * 0.17 + r() * 0.3); }
+    for (let layer = 0; layer < 3; layer++) for (const [a, l] of twigs) for (let t = 0.12; t < 1.02; t += 0.05) for (const s of [-1, 1]) { if (r() < 0.12) continue; const q = a + 0.2 * (1 - t), x = 256 + Math.cos(q) * l * t + (r() - 0.5) * 26, y = 256 + Math.sin(q) * l * t + (r() - 0.5) * 26; leaf(x, y, a + s * (0.5 + r() * 0.8), 14 + r() * 12, 0.68 + layer * 0.13 + r() * 0.24); }
   }),
   palma: () => canvasTexture(128, 256, (g) => {
     const r = makeRng(3); g.strokeStyle = '#8a7a48'; g.lineWidth = 5; g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 250); g.stroke();
@@ -35,12 +36,19 @@ const leafTex = {
     const r = makeRng(17); g.lineCap = 'round'; const br = (x, y, a, l, w) => { const X = x + Math.cos(a) * l, Y = y + Math.sin(a) * l; g.strokeStyle = `rgb(${96 + w * 5},${82 + w * 5},${68 + w * 4})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); if (w > 1.6) for (let i = 0; i < 3; i++) br(x + (X - x) * (0.45 + i * 0.27), y + (Y - y) * (0.45 + i * 0.27), a + (r() - 0.5) * 1.9, l * (0.5 + r() * 0.25), w * 0.66); };
     for (let i = 0; i < 7; i++) br(128, 128, i / 7 * 6.28 + r(), 52, 6);
   }),
-  trava: () => canvasTexture(128, 128, (g) => {
-    const r = makeRng(12);
-    for (let i = 0; i < 46; i++) {
-      const x = 8 + r() * 112, h = 50 + r() * 74, b = (r() - 0.5) * 44, c = 150 + r() * 105, w = 2.2 + r() * 2.4;
-      const gr = g.createLinearGradient(0, 128, 0, 128 - h); gr.addColorStop(0, `rgb(${c * 0.45},${c * 0.45},${c * 0.42})`); gr.addColorStop(1, `rgb(${c},${c},${c * 0.92})`);
-      g.fillStyle = gr; g.beginPath(); g.moveTo(x - w, 128); g.quadraticCurveTo(x, 128 - h * 0.6, x + b, 128 - h); g.quadraticCurveTo(x + w * 1.6, 128 - h * 0.5, x + w, 128); g.fill();
+  /** Čtyři trsy vedle sebe: hustý, řídký s klasy, suchý a kvetoucí. Barvu stébel dává mapa, květy mají vlastní. */
+  trava: () => canvasTexture(1024, 256, (g) => {
+    const r = makeRng(12), W = 256, H = 256;
+    for (let k = 0; k < 4; k++) {
+      const X = k * W, n = [92, 54, 60, 62][k]; g.save(); g.beginPath(); g.rect(X + 2, 0, W - 4, H); g.clip();
+      for (let i = 0; i < n; i++) {
+        const q = (r() + r()) - 1, x = X + 128 + q * 112, back = i < n * 0.45, h = (70 + r() * 165) * (1 - q * q * 0.45) * (k === 2 ? 0.85 : 1), b = q * 58 + (r() - 0.5) * 62, c = (back ? 118 : 168) + r() * (back ? 50 : 78), w = 1.5 + r() * 2.5, y = H - h, dry = r() < (k === 2 ? 0.7 : 0.14);
+        const T = dry ? [1.12, 1, 0.74] : [1, 1, 0.94], col = (m) => `rgb(${c * m * T[0]},${c * m * T[1]},${c * m * T[2]})`, gr = g.createLinearGradient(0, H, 0, y); gr.addColorStop(0, col(0.52)); gr.addColorStop(0.35, col(0.8)); gr.addColorStop(1, col(1.06));
+        g.fillStyle = gr; g.beginPath(); g.moveTo(x - w, H); g.bezierCurveTo(x - w * 0.8, H - h * 0.45, x + b * 0.35 - w * 0.5, H - h * 0.8, x + b, y); g.bezierCurveTo(x + b * 0.35 + w * 0.7, H - h * 0.78, x + w, H - h * 0.42, x + w, H); g.fill();
+        if (k === 1 && !back && r() < 0.5) { g.save(); g.translate(x + b, y); g.rotate(b * 0.012); for (let e = 0; e < 8; e++) for (const s of [-1, 1]) { g.fillStyle = `rgb(${205 + r() * 40},${188 + r() * 30},${140 + r() * 20})`; g.beginPath(); g.ellipse(s * 2.6, e * 4.4 + 4, 1.9, 3.6, s * 0.5, 0, 7); g.fill(); } g.restore(); }
+        if (k === 3 && !back && r() < 0.62) { const p = [['#f4f1e4', '#e2b632'], ['#e8c53a', '#b98a1c'], ['#c8463a', '#2a1a18'], ['#8f9fd8', '#e8e2c8']][r() * 4 | 0], s = 6 + r() * 5; for (let e = 0; e < 8; e++) { const a = e / 8 * 6.283; g.fillStyle = p[0]; g.beginPath(); g.ellipse(x + b + Math.cos(a) * s * 0.62, y + 6 + Math.sin(a) * s * 0.42, s * 0.42, s * 0.26, a, 0, 7); g.fill(); } g.fillStyle = p[1]; g.beginPath(); g.arc(x + b, y + 6, s * 0.28, 0, 7); g.fill(); }
+      }
+      g.restore();
     }
   }),
 };
@@ -118,20 +126,36 @@ function leafMaterial(tex, wind, sway, shaded = false) {
     // s dálkou alfa v mipmapách slábne – dorovnáme ji, aby koruny neřídly
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       vec2 tx = vMapUv*${tex.image.width}.; float lod = max(0., .5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx)))));
-      diffuseColor.a *= 1. + lod*.55;`);
+      diffuseColor.a *= 1. + lod*.55;
+      { float cd = length(vViewPosition); if (cd < 13. && fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))) > smoothstep(6., 13., cd)) discard; } // listí těsně před kamerou nezakrývá výhled`);
     // list prosvítá: normála se neotáčí podle strany plochy
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     // proti slunci listí prosvítá
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
-      { vec3 sd = directionalLights[0].direction; float tr = pow(max(dot(normalize(vViewPosition), -sd), 0.), 3.) * .5 + max(dot(-normal, sd), 0.) * .16; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, .6) * directionalLights[0].color * tr * .3; }
+      { vec3 sd = directionalLights[0].direction; float tr = pow(max(dot(normalize(vViewPosition), -sd), 0.), 3.) * .5 + max(dot(-normal, sd), 0.) * .16; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.02, 1.04, .66) * directionalLights[0].color * tr * .24; }
       reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .3;
-      #endif`);
+      #endif
+      reflectedLight.indirectDiffuse *= vec3(1.6, 1.45, 1.5); // světlo rozptýlené mezi listy`);
     patchSnow(s, true);
   };
   return m;
 }
-const LEAF = { smrk: () => leafTex.smrk(), buk: () => leafTex.list([98, 122, 48]), briza: () => leafTex.list([140, 156, 66]), suchy: () => leafTex.list([140, 134, 78]), palma: () => leafTex.palma(), holy: () => leafTex.holy() };
+/** Skála: textura ze tří směrů ve skutečném měřítku, v prohlubních tma, nahoře lišejník */
+function stone(t, m) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.tK = { value: t.map }; s.uniforms.tKN = { value: t.normalMap };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vK; varying vec3 vKN; varying float vKR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nmat3 kI = mat3(instanceMatrix); vK = kI*position + instanceMatrix[3].xyz*.37; vKN = normalize(kI*normal); vKR = length(position);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vK; varying vec3 vKN; varying float vKR; uniform sampler2D tK,tKN; vec3 kW;')
+      .replace('#include <map_fragment>', `kW = pow(abs(normalize(vKN)), vec3(6.)); kW /= kW.x+kW.y+kW.z;
+        vec3 k1 = texture2D(tK,vK.zy*.42).rgb*kW.x + texture2D(tK,vK.xz*.42).rgb*kW.y + texture2D(tK,vK.xy*.42).rgb*kW.z, k2 = texture2D(tK,vK.zy*.09).rgb*kW.x + texture2D(tK,vK.xz*.09).rgb*kW.y + texture2D(tK,vK.xy*.09).rgb*kW.z;
+        float lich = smoothstep(.30,.46,k2.g)*smoothstep(.1,.75,normalize(vKN).y); vec3 kc = k1*(.55+k2.g*1.5)*mix(.55,1.12,smoothstep(.62,.96,vKR)); diffuseColor.rgb *= mix(kc, kc*vec3(.86,.98,.62)*1.1, lich*.55);`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 a = texture2D(tKN,vK.zy*.42).xyz*2.-1., b = texture2D(tKN,vK.xz*.42).xyz*2.-1., c = texture2D(tKN,vK.xy*.42).xyz*2.-1.; vec3 wn = normalize(normalize(vKN) + (vec3(0.,a.y,a.x)*kW.x + vec3(b.x,0.,b.y)*kW.y + vec3(c.x,c.y,0.)*kW.z)*1.1); normal = normalize((viewMatrix*vec4(wn,0.)).xyz); }`);
+    patchSnow(s);
+  };
+  return m;
+}
+const LEAF = { smrk: () => leafTex.smrk(), buk: () => leafTex.list([92, 110, 52]), briza: () => leafTex.list([128, 140, 72]), suchy: () => leafTex.list([140, 134, 78]), palma: () => leafTex.palma(), holy: () => leafTex.holy() };
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _a = new THREE.Vector3(), _sph = new THREE.Sphere();
 
@@ -182,7 +206,7 @@ export class Vegetation {
         // blízké stromy necháváme i mimo záběr, vrhají do něj stín
         if (d > 45 && !frustum.intersectsSphere(_sph.set(_p.set(t.x, t.y + 5 * t.scale, t.z), 9 * t.scale))) continue;
         const near = d < this.near * zoom, arr = near ? s.nearM : s.farM, i = near ? n++ : f++;
-        this.#matrix(t); col.setScalar(t.color);
+        this.#matrix(t); { const h = ((t.x * 3.7 + t.z * 5.3) % 1 + 1) % 1 - 0.5; col.setRGB(t.color * (1 + h * 0.26), t.color, t.color * (1 - Math.abs(h) * 0.3)); }
         for (const m of arr) { m.setMatrixAt(i, _m); m.setColorAt(i, col); }
       }
       s.nearM.forEach((m) => { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
@@ -193,16 +217,16 @@ export class Vegetation {
   #bushes(data) {
     const r = makeRng(14), L = [], dry = data.def.id !== 'udoli';
     for (let i = 0; i < 11; i++) { const a = i * 2.4, g = new THREE.PlaneGeometry(1.25, 1.1); g.applyMatrix4(M(Math.cos(a) * 0.42 * (i % 3) / 2, 0.42 + r() * 0.3, Math.sin(a) * 0.42 * (i % 3) / 2, (r() - 0.5) * 0.9, a, 0)); L.push(prep(g)); }
-    const geo = puff(mergeGeometries(L), 0, 0, 0), mat = leafMaterial(cached(`bush${dry}`, () => leafTex.list(dry ? [150, 138, 84] : [92, 112, 48])), this.wind, 0.02);
+    const geo = puff(mergeGeometries(L), 0, 0, 0), mat = leafMaterial(cached(`bush${dry}`, () => leafTex.list(dry ? [134, 124, 80] : [74, 88, 46])), this.wind, 0.02);
     this.#grid(data.bushes, geo, mat, (b) => _m.compose(_p.set(b.x, b.y - 0.1, b.z), _q.setFromAxisAngle(_y, b.rot), _s.set(b.s, b.s * 0.85, b.s)), true);
   }
   #rocks(data) {
-    const t = surfaceTile('rock'), mat = snowy(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, color: new THREE.Color(data.def.look.ground.rock[1]).multiplyScalar(1.5) }));
+    const t = surfaceTile('rock', 512), mat = stone(t, new THREE.MeshStandardMaterial({ roughness: 0.93, color: new THREE.Color(data.def.look.ground.rock[1]).multiplyScalar(1.5) }));
     for (let v = 0; v < 3; v++) {
-      const r = makeRng(70 + v), g0 = new THREE.IcosahedronGeometry(1, 3), p = g0.attributes.position, cuts = Array.from({ length: 11 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.35, r() - 0.5).normalize(), d: 0.62 + r() * 0.26 })), q = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); for (const c of cuts) { const d = q.dot(c.n) - c.d; if (d > 0) q.addScaledVector(c.n, -d * 0.92); } p.setXYZ(i, q.x * 1.12, q.y, q.z); }
-      g0.computeVertexNormals(); const uv = g0.attributes.uv, n = g0.attributes.normal;
-      for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); uv.setXY(i, (ax > ay && ax > az ? p.getZ(i) : p.getX(i)) * 0.6, (ay > ax && ay > az ? p.getZ(i) : p.getY(i)) * 0.6); }
+      const r = makeRng(70 + v), g0 = mergeVertices(prep(new THREE.IcosahedronGeometry(1, 9)).deleteAttribute('uv').deleteAttribute('normal'), 1e-3), p = g0.attributes.position, N = new Noise2D(70 + v), cuts = Array.from({ length: 17 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.35, r() - 0.5).normalize(), d: 0.6 + r() * 0.3 })), q = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); for (const c of cuts) { const d = q.dot(c.n) - c.d; if (d > 0) q.addScaledVector(c.n, -d * 0.92); } const a = N.fbm(q.x * 1.7 + q.y * 1.1 + 4, q.z * 1.7 - q.y * 1.3, 4), b = 1 - Math.abs(N.fbm(q.x * 3.1 - q.y * 2.3, q.z * 3.1 + q.y * 2.7 + 9, 3)) * 2.4, lay = Math.sin((q.y + q.x * 0.22 + a * 0.35) * 13) * 0.012; q.multiplyScalar(1 + a * 0.2 + Math.min(0, b - 0.45) * 0.07 + lay); // hrboly, praskliny a vrstvy
+        p.setXYZ(i, q.x * 1.12, q.y, q.z); }
+      g0.computeVertexNormals();
       this.#grid(data.rocks.filter((k) => k.v === v), g0, mat, (k) => _m.compose(_p.set(k.x, k.y + k.s * 0.18, k.z), _q.setFromAxisAngle(_y, k.rot), _s.set(k.s, k.s * k.sy * 0.85, k.s)), true);
     }
   }
@@ -219,16 +243,16 @@ export class Vegetation {
     const hd = new Uint16Array(field.n * field.n); for (let i = 0; i < hd.length; i++) hd[i] = THREE.DataUtils.toHalfFloat(field.h[i]);
     const ht = new THREE.DataTexture(hd, field.n, field.n, THREE.RedFormat, THREE.HalfFloatType); ht.magFilter = ht.minFilter = THREE.LinearFilter; ht.needsUpdate = true;
     const sp = new THREE.DataTexture(splat, splatN, splatN); sp.magFilter = sp.minFilter = THREE.LinearFilter; sp.needsUpdate = true;
-    const a = prep(new THREE.PlaneGeometry(0.95, 0.62)), b = prep(new THREE.PlaneGeometry(0.95, 0.62)); a.translate(0, 0.29, 0); b.rotateY(Math.PI / 2); b.translate(0, 0.29, 0);
+    const a = prep(new THREE.PlaneGeometry(1.4, 0.72, 1, 2)), b = prep(new THREE.PlaneGeometry(1.4, 0.72, 1, 2)); a.translate(0, 0.34, 0); b.rotateY(Math.PI / 2.3); b.translate(0.12, 0.34, 0.1);
     const base = mergeGeometries([a, b]), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv); g.setAttribute('normal', base.attributes.normal);
     const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = r() * 2 * R; o[i * 4 + 1] = r() * 2 * R; o[i * 4 + 2] = r(); o[i * 4 + 3] = r(); }
     g.setAttribute('aO', new THREE.InstancedBufferAttribute(o, 4)); g.instanceCount = n;
-    this.grassU = { uCam: { value: new THREE.Vector3() }, uF: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 0, -1)) }, uR: { value: R }, uHalf: { value: field.half }, tH: { value: ht }, tS: { value: sp }, uT: this.wind, uN: { value: field.n }, uD: { value: def.look.grass }, uA: { value: new THREE.Color(...rgb(def.look.grassTint[0]).map((c) => (c / 255) ** 2.2)) }, uB: { value: new THREE.Color(...rgb(def.look.grassTint[1]).map((c) => (c / 255) ** 2.2)) } };
-    const m = new THREE.MeshStandardMaterial({ map: cached('trava', leafTex.trava), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 });
+    this.grassU = { uCam: { value: new THREE.Vector3() }, uF: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 0, -1)) }, uR: { value: R }, uHalf: { value: field.half }, tH: { value: ht }, tS: { value: sp }, uT: this.wind, uN: { value: field.n }, uD: { value: def.look.grass }, uWhite: { value: def.look.snow ? 1 : 0 }, uBloom: { value: !def.look.snow && def.look.grass >= 0.7 ? 1 : 0 }, uSunD: { value: new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - def.look.sun.elev * Math.PI / 180, def.look.sun.azim * Math.PI / 180) }, uA: { value: new THREE.Color(...rgb(def.look.grassTint[0]).map((c) => (c / 255) ** 2.2)) }, uB: { value: new THREE.Color(...rgb(def.look.grassTint[1]).map((c) => (c / 255) ** 2.2)) } };
+    const m = new THREE.MeshStandardMaterial({ map: cached('trava', leafTex.trava), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.86 });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.grassU, this.trace?.uni);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aO; uniform vec3 uCam; uniform vec3 uF[4]; ${this.trace ? '\n#define TRACE\nuniform sampler2D tT;' : ''}
-uniform float uR,uHalf,uT,uN,uD; uniform sampler2D tH,tS; varying vec3 vC; uniform vec3 uA,uB;\nfloat hAt(vec2 p){ return texture2D(tH, ((p+uHalf)/(2.*uHalf)*(uN-1.)+.5)/uN).r; }`)
+uniform float uR,uHalf,uT,uN,uD; uniform sampler2D tH,tS; varying vec4 vC; varying float vGy; uniform vec3 uA,uB; uniform float uBloom,uWhite;\nfloat hAt(vec2 p){ return texture2D(tH, ((p+uHalf)/(2.*uHalf)*(uN-1.)+.5)/uN).r; }`)
         .replace('#include <beginnormal_vertex>', `
           vec2 gp = mod(aO.xy - uCam.xz + uR, 2.*uR) - uR + uCam.xz;
           float e=1.5; float gh=hAt(gp);
@@ -236,7 +260,7 @@ uniform float uR,uHalf,uT,uN,uD; uniform sampler2D tH,tS; varying vec3 vC; unifo
         .replace('#include <begin_vertex>', `
           float gd = length(gp-uCam.xz);
           float dens = texture2D(tS, (gp+uHalf)/(2.*uHalf)).a*uD * step(max(abs(gp.x),abs(gp.y)), uHalf-2.);
-          float gs = step(aO.z*.85+.08, dens) * (1.-smoothstep(uR*.6, uR*.98, gd)) * (.6+aO.w*.75);
+          float gs = step(aO.z*.85+.08, dens) * (1.-smoothstep(uR*.6, uR*.98, gd)) * (.62+fract(aO.w*7.3)*.72) * mix(1.+.3*uBloom, .72, uWhite); gs *= .72+.5*smoothstep(-.6,.8,sin(gp.x*.11+1.3)*sin(gp.y*.083)+.5*sin(gp.x*.31)*sin(gp.y*.27)); // ostrůvky vyšší a nižší trávy
           for (int i=0;i<4;i++) if (uF[i].z > 0.) gs *= smoothstep(uF[i].z*.75, uF[i].z, length(gp-uF[i].xy)); // udusaná místa
           vec2 lean = vec2(0.); float press = 0.;
           #ifdef TRACE
@@ -246,9 +270,15 @@ uniform float uR,uHalf,uT,uN,uD; uniform sampler2D tH,tS; varying vec3 vC; unifo
           float an = aO.w*6.283; vec3 q = position*gs; q.y *= 1.-press*.88; q.xz = mat2(cos(an),-sin(an),sin(an),cos(an))*q.xz;
           float wv = sin(uT*1.9+gp.x*.35+gp.y*.2)*.5+sin(uT*3.7+gp.x*1.1)*.2; q.xz += position.y*position.y*gs*vec2(.55,.35)*wv*.55*(1.-press); q.xz += lean*position.y*gs*press*1.3;
           vec3 transformed = vec3(gp.x, gh-.04, gp.y) + q;
-          vC = mix(uA,uB, clamp(aO.z*.55 + .45*sin(gp.x*.07)*sin(gp.y*.05)+.2,0.,1.));`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vC*1.45;')
+          vC.rgb = mix(uA,uB, clamp(aO.z*.5 + .42*sin(gp.x*.07)*sin(gp.y*.05)+.16*sin(gp.x*.41+gp.y*.33)+.22,0.,1.)); vGy = uv.y;
+          float pick = fract(aO.z*13.7+aO.w*5.1), meadow = smoothstep(.15,.7, sin(gp.x*.045+2.)*sin(gp.y*.052)+.35*sin(gp.x*.19)*sin(gp.y*.23)); vC.a = pick < .5 ? 0. : pick < .74 ? 1. : pick < mix(.985, .89, meadow*uBloom) ? 2. : 3.*uBloom;
+          vMapUv = vec2((uv.x*.98+.01+vC.a)*.25, uv.y);`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vC; varying float vGy; uniform float uWhite; uniform vec3 uSunD;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec3 c0 = diffuseColor.rgb; float own = vC.a > 2.5 ? smoothstep(.10,.26, max(max(c0.r,c0.g),c0.b)-min(min(c0.r,c0.g),c0.b) + smoothstep(.72,.86,c0.b)) : 0.; diffuseColor.rgb = mix(mix(c0, vec3(dot(c0,vec3(.33))), .35)*vC.rgb*vec3(1.55,1.72,1.6), c0*.8, own); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74,.78,.84), uWhite*smoothstep(.25,.95,vGy+(c0.g-.5)*.35)*.82); }')
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          #if NUM_DIR_LIGHTS > 0
+          { vec3 sd = directionalLights[0].direction; float tr = pow(max(dot(normalize(vViewPosition), -sd), 0.), 4.); reflectedLight.directDiffuse += reflectedLight.directDiffuse * (vec3(.9,.85,.3)*tr*1.1*vGy) ; reflectedLight.directSpecular *= .25; }
+          #endif`)
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
     this.grass = new THREE.Mesh(g, m); this.grass.frustumCulled = false; this.grass.receiveShadow = true; this.grass.renderOrder = 0.2; this.group.add(this.grass);

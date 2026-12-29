@@ -1,12 +1,12 @@
 // Drobný život v krajině: kouř z komínů a hejna ptáků.
 import * as THREE from 'three';
 /** Ústí komínů v souřadnicích domu [x, y, z] */
-const FLUES = { house: [[1.2, 8.1, -2]], farmhouse: [[-0.7, 7.5, 4]], tenement: [[1.6, 14.8, 4.6]], chimney: [[0, 26.6, 0]] };
+const FLUES = { house: [[1.2, 8.1, -2]], farmhouse: [[-0.7, 7.5, 4]], tenement: [[1.6, 14.8, 4.6]], chimney: [[0, 26.6, 0]], ship: [[0, 21.4, -23]] };
 
 export class Life {
   constructor(scene, data, fx, quality) {
     this.fx = fx; this.t = 0; this.acc = 0; const cond = data.def.condition, wind = cond === 'storm';
-    this.flues = []; data.objects.forEach((o, i) => { const f = FLUES[o.type]; if (!f || (o.type !== 'chimney' && (i * 7) % 5 > 2)) return; for (const [x, y, z] of f) { const c = Math.cos(o.rot), s = Math.sin(o.rot); this.flues.push({ o, x: o.x + x * c + z * s, y: o.y + y, z: o.z - x * s + z * c, big: o.type === 'chimney' ? 2.6 : 1 }); } });
+    this.flues = []; data.objects.forEach((o, i) => { const f = FLUES[o.type]; if (!f || (!['chimney', 'ship'].includes(o.type) && (i * 7) % 5 > 2)) return; for (const [x, y, z] of f) { const c = Math.cos(o.rot), s = Math.sin(o.rot); this.flues.push({ o, x: o.x + x * c + z * s, y: o.y + y, z: o.z - x * s + z * c, big: o.type === 'chimney' ? 2.6 : o.type === 'ship' ? 1.7 : 1 }); } });
     this.wind = wind ? 7 : 1.1;
     if (cond === 'clear' || cond === 'dusk' || !cond) this.#birds(scene, data, Math.round(26 * quality.particles));
   }

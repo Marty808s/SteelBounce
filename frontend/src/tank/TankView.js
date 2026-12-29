@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { dress } from './dress.js';
+import { detail } from './detail.js';
 import { MODELS } from './models/index.js';
 import { wrapDecal } from './decals.js';
-import { wheelGeometry, linkGeometry, trackPath, trackLift } from './runningGear.js';
+import { wheelGeometry, linkGeometry, richLink, trackPath, trackLift } from './runningGear.js';
 import { camoTile, canvasTexture } from '../utils/textures.js';
 import { damp, lerpAngle, lerp, clamp } from '../utils/math.js';
 
@@ -17,14 +18,14 @@ export const setTankDetail = (v) => { rich = !!v; };
 /** Geometrie se staví jednou pro každý typ tanku a sdílí se. */
 export function getBlueprint(config) {
   const id = `${config.id}/${rich}`; if (cache.has(id)) return cache.get(id);
-  const model = MODELS[config.id], kit = new Kit(config), gear = model.build(kit); if (rich) dress(kit, gear);
-  const base = model.paint.colors[0];
+  const model = MODELS[config.id], kit = new Kit(config), full = rich; kit.rich = rich; const gear = model.build(kit), base = model.paint.colors[0]; if (rich) { detail(kit, gear, model); dress(kit, gear); }
   const kinds = {};
-  for (const w of gear.wheels) kinds[w.kind] ||= { geo: wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base), list: [] };
+  for (const w of gear.wheels) kinds[w.kind] ||= { geo: wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base), near: null, list: [] };
+  if (full) for (const w of gear.wheels) kinds[w.kind].near ||= wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base, true, Math.max(9, Math.round(2 * Math.PI * (w.r + 0.03) / gear.pitch)));
   for (const w of gear.wheels) kinds[w.kind].list.push(w);
-  const path = trackPath(gear), lift = trackLift(kit.parts, gear, path), nodes = kit.finish();
+  const path = trackPath(gear), nodes = kit.finish(), lift = trackLift(kit.parts, gear, path);
   const bp = { config, lift, nodes, decals: kit.decals, gear, kinds, path, link: linkGeometry(gear.trackWidth, gear.pitch, config.id), paint: model.paint, tile: camoTile(config.id, model.paint) };
-  bp.link.scale(1, 1, bp.path.pitch / gear.pitch);
+  bp.link.scale(1, 1, bp.path.pitch / gear.pitch); if (full) bp.nearLink = richLink(gear.trackWidth, path.pitch, config.nation, config.tier < 3 && config.type !== 'heavy');
   cache.set(id, bp);
   return bp;
 }
@@ -33,15 +34,20 @@ export function getBlueprint(config) {
 function weather(mat, uni, hasH) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uBurn = uni.burn; s.uniforms.uMud = uni.mud; s.uniforms.uDirt = uni.dirt; s.uniforms.uWet = uni.wet; s.uniforms.uCap = uni.cap;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${hasH ? 'attribute float aH; attribute vec3 aE;' : ''}\nvarying float vH; varying vec3 vE; varying vec3 vL;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvH = ${hasH ? 'aH' : '1.02'}; vL = position; vE = ${hasH ? 'aE' : 'vec3(9.)'};`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${hasH ? 'attribute float aH; attribute vec3 aE;' : ''}\nvarying float vH; varying vec3 vE; varying vec3 vL; varying vec3 vON;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvH = ${hasH ? 'aH' : '1.02'}; vL = position; vON = normal; vE = ${hasH ? 'aE' : 'vec3(9.)'};`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uBurn,uDirt,uWet,uCap; uniform vec3 uMud; varying vec3 vE; varying float vH; varying vec3 vL;
+      uniform float uBurn,uDirt,uWet,uCap; uniform vec3 uMud; varying vec3 vE; varying float vH; varying vec3 vL; varying vec3 vON;
       float h31(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
         return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
                    mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
       float gMud, gBurn, gEdge, gCap, gN;`)
+      // maskování se na oblých odlitcích prolne mezi třemi směry, takže se neláme podle trojúhelníků
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+        { vec3 w = abs(normalize(vON)) * vec3(1., .93, .97); w = pow(w, vec3(14.)); w /= w.x + w.y + w.z; vec3 q = vL * .22;
+          vec4 tx = texture2D(map, q.zy), ty = texture2D(map, q.xz), tz = texture2D(map, q.xy); diffuseColor *= tx*w.x + ty*w.y + tz*w.z; }
+        #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float nn = n3(vL*3.1)*.6 + n3(vL*9.)*.4; gCap = uCap > 0. ? smoothstep(.55,.85, dot(normalize(vNormal), (viewMatrix*vec4(0.,1.,0.,0.)).xyz) + (nn-.5)*.5) * smoothstep(1.-uCap, 1.35-uCap, nn+.25) * (1.-uBurn) : 0.; // sníh na vodorovných plochách
         // odřené hrany až na kov, kolem nich tmavší podklad
@@ -57,7 +63,7 @@ function weather(mat, uni, hasH) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .42, gEdge); roughnessFactor = mix(roughnessFactor, .97, max(gMud, gBurn)); roughnessFactor = mix(roughnessFactor, max(.3,roughnessFactor*.5), uWet*(1.-gBurn)*(.45+.45*smoothstep(.4,.65,gN)));\nif (gCap > 0.) roughnessFactor = mix(roughnessFactor, .92, gCap);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .85, gEdge); metalnessFactor *= (1. - max(gMud, gBurn)) * (1. - gCap);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); float hb = gN*gMud*.05 + spl*.02 - gEdge*.004; vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gr = sign(dt)*(dFdx(hb)*r1 + dFdy(hb)*r2); normal = normalize(abs(dt)*normal - gr); } // hroudy bláta mají tvar`)
+        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); float hb = gN*gMud*.05 + spl*.004*uDirt - gEdge*.004; vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gr = sign(dt)*(dFdx(hb)*r1 + dFdy(hb)*r2); normal = normalize(abs(dt)*normal - gr); } // hroudy bláta mají tvar`)
       .replace('#include <lights_physical_fragment>', 'if (gCap > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.84,.9), gCap);\n#include <lights_physical_fragment>');
   };
   mat.customProgramCacheKey = () => `weather${hasH}`;
@@ -99,24 +105,32 @@ export class TankView {
     };
     const nodes = { hull: this.body, turret: this.turret, gun: this.gun, barrel: this.barrel };
     for (const [n, byMat] of Object.entries(bp.nodes)) for (const [m, geo] of Object.entries(byMat)) {
-      const mesh = new THREE.Mesh(geo, mats[m]); mesh.castShadow = m !== 'glass'; mesh.receiveShadow = true; nodes[n].add(mesh);
+      const small = m.endsWith('~'), mesh = new THREE.Mesh(geo, mats[small ? m.slice(0, -1) : m]); if (small) (this.small ||= []).push(mesh); mesh.castShadow = !m.startsWith('glass'); mesh.receiveShadow = true; nodes[n].add(mesh);
     }
     this.turret.position.set(...config.turret.pivot); this.gun.position.set(...config.gun.pivot);
     this.body.position.y = bp.lift; this.gun.add(this.barrel); this.turret.add(this.gun); this.body.add(this.turret); this.group.add(this.body);
     this.#decals(nodes, number, enemy);
 
     // kola a pásy
-    this.wheelSets = Object.values(bp.kinds).map(({ geo, list }) => {
-      const mesh = new THREE.InstancedMesh(geo, mats.run, list.length * 2);
+    this.wheelSets = Object.values(bp.kinds).map(({ geo, near, list }) => {
+      const mesh = new THREE.InstancedMesh(near || geo, mats.run, list.length * 2);
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
-      return { mesh, list };
+      return { mesh, list, geo, near };
     });
-    this.tracks = new THREE.InstancedMesh(bp.link, mats.run, bp.path.count * 2);
+    this.tracks = new THREE.InstancedMesh(bp.nearLink || bp.link, mats.run, bp.path.count * 2);
     this.tracks.castShadow = true; this.tracks.receiveShadow = true; this.tracks.frustumCulled = false; this.group.add(this.tracks);
     this.lastL = this.lastR = NaN;
     this.lean = { pitch: 0, roll: 0, vp: 0, vr: 0, heave: 0, vh: 0 };
     this.recoil = 0; this.prevSpeed = 0; this.dead = false; this.fly = null;
     this.updateRunning(0, 0);
+  }
+
+  /** Podle vzdálenosti (po přepočtu na přiblížení) vypne drobnosti a vymění kola a pásy za jednodušší */
+  lod(d) {
+    if (!this.bp.nearLink) return; const small = d < (this.isNear ? 52 : 47), run = d < (this.isNearRun ? 30 : 26), dark = d < 24;
+    if (small !== this.isNear) { this.isNear = small; for (const m of this.small || []) m.visible = small; }
+    if (dark !== this.isDark) { this.isDark = dark; for (const m of this.small || []) m.castShadow = dark && m.material !== this.mats.glass; }
+    if (run !== this.isNearRun) { this.isNearRun = run; for (const w of this.wheelSets) w.mesh.geometry = run ? w.near : w.geo; this.tracks.geometry = run ? this.bp.nearLink : this.bp.link; }
   }
 
   #decals(nodes, number, enemy) {

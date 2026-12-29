@@ -25,7 +25,8 @@ function bead(a, b, r, rnd) { // housenka svaru
   g.applyMatrix4(new THREE.Matrix4().compose(A.addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1))); g.computeVertexNormals(); g.userData.soft = true; return g;
 }
 
-export function dress(k, gear) {
+export function dress(k, gear) { k.fine(() => dressUp(k, gear)); return gear; }
+function dressUp(k, gear) {
   const cfg = k.config, rnd = makeRng([...cfg.id].reduce((s, c) => s * 31 + c.charCodeAt(0) | 0, 7) >>> 0);
   // svary jen u svařovaných tanků; nýtované mají na hranách nýty
   if ((k.rivets || 0) < 40) { const used = []; for (const [node, p, q, L] of k.seams.sort((a, b) => b[3] - a[3]).slice(0, 90)) { const m = p.map((x, i) => (x + q[i]) / 2); if (used.some((u) => u.node === node && Math.hypot(...u.m.map((x, i) => x - m[i])) < 0.075) || used.length > 34) continue; used.push({ node, m }); k.paint(node, bead(p, q, 0.0115, rnd), '#d3ccbd'); } }

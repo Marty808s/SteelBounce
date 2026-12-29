@@ -164,7 +164,7 @@ export class Terrain {
     const w = new THREE.Mesh(g, m); w.receiveShadow = true; this.group.add(w);
   }
 
-  #water({ field, def }) {
+  #water({ field, def, raw }) {
     const m = new THREE.MeshStandardMaterial({ color: def.look.water, roughness: this.ultra ? 0.15 : 0.08, metalness: 0.1, transparent: true, opacity: 0.82 });
     this.time = { value: 0 }; this.waves = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 99, 0)) }; const rain = def.look.fall === 'rain';
     if (this.ultra) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; } // do průhlednosti obrazu se zapíše, kde je hladina
@@ -191,6 +191,10 @@ export class Terrain {
     for (let j = 0; j < field.cells; j++) for (let i = 0; i < field.cells; i++) {
       if (Math.min(field.at(i, j), field.at(i + 1, j), field.at(i, j + 1), field.at(i + 1, j + 1)) > field.water + 0.02) continue;
       const [a, b, c, d] = [v(i, j), v(i + 1, j), v(i, j + 1), v(i + 1, j + 1)]; idx.push(a, c, b, b, c, d);
+    }
+    if (def.sea) { // moře pokračuje za okrajem mapy až do mlhy
+      const st = field.size / 20, N = 100, k0 = pos.length / 3; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = (i - N / 2) * st, z = (j - N / 2) * st; pos.push(x, field.water, z); ad.push(Math.max(0, field.water - raw(x, z))); }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const inside = i >= 40 && i < 60 && j >= 40 && j < 60, a = k0 + j * (N + 1) + i, q = [a, a + 1, a + N + 1, a + N + 2]; if (!inside && q.some((k) => ad[k] > 0)) idx.push(q[0], q[2], q[1], q[1], q[2], q[3]); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(ad, 1)); g.setIndex(idx); g.computeVertexNormals();
     const w = new THREE.Mesh(g, m); w.receiveShadow = true; w.renderOrder = 1; this.group.add(w);

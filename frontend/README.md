@@ -39,6 +39,7 @@ Otevřete adresu, kterou příkaz vypíše (obvykle http://localhost:5173), v Go
 | Mezerník | brzda |
 | 1 / 2 | průbojná / tříštivá střela |
 | R | okamžitá oprava pásu, motoru a děla (jednou za 30 s, životy nepřidává) |
+| T, pak 1 až 6 | online: rychlá zpráva (první tři vidí jen váš tým a spojenci řízení počítačem je poslechnou) |
 | Esc | pauza |
 
 ## Továrna a ekonomika
@@ -117,13 +118,17 @@ Simulace (`Match`, `TankSim`, AI, mapová data) nezávisí na grafice a běží 
 3. Zapsat do `src/tank/TankRegistry.js` a `src/tank/models/index.js`.
 4. Obrázek do továrny vyrobí `python3 tools/make-thumbs.py` (při spuštěném `npm run dev`). Bez něj se tank vyfotí až ve hře.
 
+## Podrobnost modelů
+
+Od kvality Vysoká mají tanky navíc drobnosti, které se kreslí jen zblízka (`TankView.lod`). Přidávají je tři místa: `kit.fine()` u běžných dílů (šrouby, závěsy, skla), `src/tank/detail.js` (vybavení podle národa, místa si hledá na povrchu modelu) a `dress.js` (svary a nářadí). Vzor ručně propracovaného tanku je `models/eber.js`. Pole `own: true` u modelu vypne automatické vybavení.
+
 ## Zvuky
 
 Nahrávky jsou v `src/assets/audio` a vyrábí je `python3 tools/make-sounds.py`. Vlastní nahrávku stačí uložit pod stejným jménem (mp3, ogg nebo wav) a původní soubor smazat. Varianty se číslují: `boom1`, `boom2`.
 
 ## Mapy
 
-Zelené údolí, Rudá pevnost, Zamrzlé jezero (po ledě se klouže) a Ocelov (město se zbořitelnými činžáky).
+Zelené údolí, Rudá pevnost, Zamrzlé jezero (po ledě se klouže) Ocelov (město se zbořitelnými činžáky) a Severní přístav (mola, lodě a kontejnery; přes hranu nábřeží se spadnout nedá).
 
 ## Přidání mapy
 
@@ -137,13 +142,11 @@ Pravidla jsou v `src/environment/objectDefs.js`: `breakable` a `pieces` (rychlos
 
 ## Multiplayer
 
-Online hra zatím není hotová. Připravené je:
+- **Rychlá hra** hledá místnost pro zvolený počet hráčů (1 v 1 až 4 v 4). Když se do 30 s nesejdou lidé, volná místa doplní tanky řízené počítačem.
+- **Místnost s kamarády** má pětimístný kód a odkaz `?mistnost=KÓD`. Zakladatel volí mapu, počet hráčů, tým proti týmu nebo společně proti počítači, obtížnost a co s volnými místy. Bitvu spouští sám.
+- Po bitvě se hráči vracejí do stejné místnosti na odvetu. Při výpadku spojení má hráč 20 s na návrat.
 
-- `Match` přijímá povely podle ID hráče a běží v pevném kroku 60 Hz,
-- `protocol.js` převádí povely a snímky stavu na data pro síť a zpět,
-- `Game` používá jen rozhraní relace (`sendCommand`, `update`, `match`).
-
-Chybí server s místnostmi, `OnlineSession` a dorovnání zpoždění.
+Server je v `../backend` (Colyseus). Počítá celou bitvu stejným `Match` jako prohlížeč, `src/multiplayer/Sync.js` vyhlazuje pohyb a předpovídá vlastní tank. Pravidla místností jsou v `../backend/rooms/BattleRoom.ts`.
 
 ## Proč ne Rapier
 

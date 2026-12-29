@@ -1,5 +1,5 @@
 // Pomůcky pro zápis podvozku a běžných dílů. Tvary korby a věže si staví každý tank sám.
-import { box, cyl, at, C } from '../kit.js';
+import { box, cyl, ring, at, C } from '../kit.js';
 /** road [r, [z…], styl], drive/idler [r, y, z, styl], ret [r, y, [z…]], inner [[z…]] = druhá, překládaná řada */
 export function gear({ x, w, p = 0.145, road, drive, idler, ret, inner, sag = 0.05, rest = false }) {
   const y = road[0] + 0.07;
@@ -8,10 +8,15 @@ export function gear({ x, w, p = 0.145, road, drive, idler, ret, inner, sag = 0.
     styles: { road: road[2], inner: road[2], return: 'roller', drive: 'sprocket', idler: idler[3] || 'spoke' } };
 }
 export function fenders(k, x, y, w, z0, z1, flap = 0.4) {
-  k.both((s) => { k.paint('hull', at(box(w, 0.03, z1 - z0, 0.008), s * x, y, (z0 + z1) / 2)); if (flap) { k.paint('hull', at(box(w, 0.03, flap, 0.008), s * x, y - 0.09, z1 + flap * 0.44, 26)); k.paint('hull', at(box(w, 0.03, flap * 0.7, 0.008), s * x, y - 0.07, z0 - flap * 0.3, -30)); } });
+  k.both((s) => { k.paint('hull', at(box(w, 0.03, z1 - z0, 0.008), s * x, y, (z0 + z1) / 2)); if (flap) { k.paint('hull', at(box(w, 0.03, flap, 0.008), s * x, y - 0.09, z1 + flap * 0.44, 26)); k.paint('hull', at(box(w, 0.03, flap * 0.7, 0.008), s * x, y - 0.07, z0 - flap * 0.3, -30)); }
+    k.fine(() => { // zahnutý okraj, prolisy, vzpěry a panty blatníku
+      const L = z1 - z0, e = s * (x + w / 2), n = Math.max(3, Math.round(L / 0.85)); k.paint('hull', at(cyl(0.013, 0.013, L, 'z', 7), e, y - 0.012, (z0 + z1) / 2)); for (let i = 0; i <= n; i++) { const z = z0 + (i / n) * L; if (i && i < n) { k.paint('hull', at(box(w * 0.94, 0.008, 0.02, 0.003), s * x, y + 0.018, z)); k.bolt('hull', s * (x + w * 0.36), y + 0.022, z, [0, 1, 0], 0.012); k.bolt('hull', s * (x - w * 0.3), y + 0.022, z, [0, 1, 0], 0.012); } }
+      if (flap) for (const o of [-0.32, 0.32]) k.metal('hull', at(cyl(0.012, 0.012, w * 0.22, 'x', 8), s * x + o * w, y - 0.002, z1 + 0.01)); }); });
 }
-export const mgBall = (k, x, y, z, r = 0.15) => { k.paint('hull', at(cyl(r, r * 0.7, 0.14, 'z', 16), x, y, z)); k.metal('hull', at(cyl(0.026, 0.02, 0.5, 'z', 8), x, y, z + 0.26), C.dark); };
-export const visor = (k, x, y, z, rx = 0, w = 0.42) => { k.paint('hull', at(box(w, 0.17, 0.1, 0.025), x, y, z, rx)); k.metal('hull', at(box(w * 0.68, 0.04, 0.02), x, y, z + 0.055, rx), '#0b0b0b'); };
+export const mgBall = (k, x, y, z, r = 0.15) => { k.paint('hull', at(cyl(r, r * 0.7, 0.14, 'z', 16), x, y, z)); k.metal('hull', at(cyl(0.026, 0.02, 0.5, 'z', 8), x, y, z + 0.26), C.dark);
+  k.fine(() => { k.paint('hull', at(cyl(r * 1.32, r * 1.22, 0.05, 'z', 28), x, y, z - 0.02)); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; k.bolt('hull', x + Math.sin(a) * r * 1.17, y + Math.cos(a) * r * 1.17, z + 0.005, [0, 0, 1], 0.015); } k.metal('hull', at(ring(r * 0.72, 0.012, 'z', 24), x, y, z + 0.07), '#1c1b19'); k.metal('hull', at(cyl(0.036, 0.034, 0.26, 'z', 12), x, y, z + 0.18), '#2a2a27'); for (let i = 0; i < 5; i++) k.metal('hull', at(ring(0.036, 0.004, 'z', 10), x, y, z + 0.1 + i * 0.045), '#151513'); k.metal('hull', at(cyl(0.012, 0.012, 0.05, 'z', 8), x + r * 0.4, y + r * 0.3, z + 0.07), '#060606'); }); };
+export const visor = (k, x, y, z, rx = 0, w = 0.42) => { k.paint('hull', at(box(w, 0.17, 0.1, 0.025), x, y, z, rx)); k.metal('hull', at(box(w * 0.68, 0.04, 0.02), x, y, z + 0.055, rx), '#0b0b0b');
+  k.fine(() => { const c = Math.cos(rx / 57.296), s = Math.sin(rx / 57.296), P = (u, v, d) => [x + u, y + v * c - d * s, z + v * s + d * c]; for (const e of [-1, 1]) for (const v of [-0.055, 0.055]) k.bolt('hull', ...P(e * w * 0.43, v, 0.05), [0, -s, c], 0.012); k.paint('hull', at(box(w * 0.8, 0.02, 0.05, 0.005), ...P(0, 0.034, 0.06), rx)); k.add('hull', 'glass', at(box(w * 0.6, 0.026, 0.008, 0.002), ...P(0, 0, 0.066), rx), '#1b3034'); for (const e of [-0.3, 0.3]) k.metal('hull', at(cyl(0.014, 0.014, w * 0.16, 'x', 8), ...P(e * w, 0.095, 0.03))); k.paint('hull', at(box(w * 1.1, 0.018, 0.08, 0.005), ...P(0, 0.105, 0.03), rx)); }); };
 /** Úsťové brzdy */
 export function brake(k, z, r, kind = 'double') {
   k.metal('barrel', at(cyl(r * 0.75, r * 0.75, 0.4, 'z', 14), 0, 0, z - 0.22), C.dark);

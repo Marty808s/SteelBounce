@@ -1,10 +1,10 @@
 // Zvuk: nahrávky z src/assets/audio (vyrábí je tools/make-sounds.py), prostor, vzdálenost a motory.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const LOOPS = { 'idle-a': 6, 'mid-a': 6, 'high-a': 6, 'idle-b': 6, 'mid-b': 6, 'high-b': 6, 'tracks-slow': 5, 'tracks-fast': 5, squeal: 5, turret: 2, wind: 9, 'wind-cold': 9, rain: 7, night: 8, 'menu-music': 48 };
+const LOOPS = { 'idle-a': 6, 'mid-a': 6, 'high-a': 6, 'idle-b': 6, 'mid-b': 6, 'high-b': 6, 'tracks-slow': 5, 'tracks-fast': 5, squeal: 5, turret: 2, wind: 9, 'wind-cold': 9, rain: 7, sea: 9, night: 8, 'menu-music': 48 };
 const RUN = 0.58; // hlasitost motorů a větru proti ranám
 const RPM = { a: [760, 1500, 2350], b: [620, 1250, 2000] }; // otáčky, při kterých jsou smyčky motorů nahrané
 const GUNS = [[1.4, 's', 1.7], [0.95, 'm', 1.1], [0.68, 'l', 0.82], [0, 'h', 0.55]]; // podle tónu děla v konfiguraci
-const METAL = ['lamp', 'hedgehog', 'container', 'wreck', 'tram'], SOFT = ['haybale', 'sandbags'], STONE = ['stonewall', 'ruin', 'barrier', 'chimney', 'barricade'];
+const METAL = ['lamp', 'hedgehog', 'container', 'wreck', 'tram', 'stack', 'crane', 'ship', 'cistern'], SOFT = ['haybale', 'sandbags'], STONE = ['stonewall', 'ruin', 'barrier', 'chimney', 'barricade'];
 
 export class AudioSystem {
   constructor() { this.ctx = null; this.volume = 0.7; this.engines = new Map(); this.buf = {}; this.last = {}; this.files = null; this.musicVolume = 0.5; this.wantMusic = false; }
@@ -27,7 +27,7 @@ export class AudioSystem {
   }
   /** Dozvuk krajiny společný pro všechny rány; ve městě krátký a hustý odraz od domů, sníh zvuk pohltí */
   space(kind) {
-    if (!this.ctx) return; const c = this.ctx, [dec, echo, dark] = { mesto: [0.5, 26, 0.45], zima: [0.55, 7, 0.82], pevnost: [0.95, 16, 0.6] }[kind] || [0.8, 11, 0.7], n = c.sampleRate * dec * 3 | 0, b = c.createBuffer(2, n, c.sampleRate);
+    if (!this.ctx) return; const c = this.ctx, [dec, echo, dark] = { mesto: [0.5, 26, 0.45], zima: [0.55, 7, 0.82], pevnost: [0.95, 16, 0.6], pristav: [0.75, 20, 0.55] }[kind] || [0.8, 11, 0.7], n = c.sampleRate * dec * 3 | 0, b = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch), hits = Array.from({ length: echo }, () => [(0.015 + Math.random() ** 1.7 * dec * 1.6) * c.sampleRate, 90 + Math.random() * 500]); let y = 0;
       for (let i = 0; i < n; i++) { const t = i / n; y += ((Math.random() * 2 - 1) - y) * (1 - dark) * (1 - t * 0.85); d[i] = y * Math.exp(-t * 6) * 0.25; } // čím později, tím temnější
@@ -70,10 +70,23 @@ export class AudioSystem {
     if (far < 1) this.#play(`shot-${k}`, { pos, ref: 48, g: 0.85 * Math.sqrt(1 - far), rate, wet: 0.25 }); if (far > 0) this.#play('shot-far', { pos, ref: 90, g: 1.1 * Math.sqrt(far), rate: rate * (k === 's' ? 1.15 : 1), wet: 0 });
   }
   reloaded() { this.#play('reload', { g: 0.5, vary: 0.03, wet: 0 }); }
-  impact(e, own) {
+  /** own = zásah vlastního tanku (slyšíme ho zevnitř), mine = trefili jsme my, ať je dopad i na dálku čitelný */
+  impact(e, own, mine = false) {
     const pos = own ? null : e.pos;
-    if (e.kind === 'tank') this.#play(e.result === 'pen' ? 'pen' : e.result === 'ricochet' ? 'rico' : 'clang', { pos, ref: 34, g: own ? 0.95 : 0.8 });
+    if (own && e.kind === 'tank') { this.#play('hull', { g: e.result === 'pen' ? 1.05 : 0.7, rate: e.result === 'ricochet' ? 1.2 : 1, wet: 0 }); this.#duck(e.result === 'pen' ? 0.12 : 0.45, e.result === 'pen' ? 0.55 : 0.2, e.result === 'pen' ? 0.8 : 0.3); }
+    if (e.kind === 'tank') this.#play(e.result === 'pen' ? 'pen' : e.result === 'ricochet' ? 'rico' : 'clang', { pos, ref: mine ? 60 : 34, g: own ? 0.6 : 0.8 });
     else this.#play(e.kind === 'ground' || e.kind === 'terrain' || e.kind === 'tree' ? 'dirt' : 'wall', { pos, ref: 26, g: 0.75 });
+  }
+  /** Po ráně motory a vítr na okamžik utichnou, jako když zalehnou uši */
+  #duck(k, hold, back) { const g = this.loops?.gain, t = this.ctx?.currentTime; if (!g) return; g.cancelScheduledValues(t); g.setTargetAtTime(RUN * k, t, 0.01); g.setTargetAtTime(RUN, t + hold, back); }
+  /** Cizí střela, která prolétla těsně kolem, hvízdne. `ear` = vlastní tank */
+  flyby(list, dt, ear, me) {
+    if (!this.ctx) return; const seen = this.near ||= new Set(); if (seen.size > 60) seen.clear();
+    for (const p of list) {
+      if (p.owner === me || seen.has(p.id)) continue; const v = p.vel, l2 = v.x * v.x + v.y * v.y + v.z * v.z || 1, dx = ear.x - p.pos.x, dy = ear.y + 1.5 - p.pos.y, dz = ear.z - p.pos.z, t = (dx * v.x + dy * v.y + dz * v.z) / l2; // čas do nejbližšího místa dráhy
+      if (t > 0 || t < -dt * 2.5) continue; const x = p.pos.x + v.x * t, y = p.pos.y + v.y * t, z = p.pos.z + v.z * t, d = Math.hypot(ear.x - x, ear.y + 1.5 - y, ear.z - z);
+      seen.add(p.id); if (d < 16) this.#play('zip', { g: 0.75 * (1 - d / 20), rate: 1.12 - d * 0.02, vary: 0.08, wet: 0.2 });
+    }
   }
   explosion(pos) { this.#play('boom', { pos, ref: 75, g: 1, wet: 0.2 }); }
   collapse(pos) { this.#play('collapse', { pos, ref: 50, g: 1 }); }
@@ -82,6 +95,8 @@ export class AudioSystem {
     if (tree) this.#play('tree', { ...o, vary: 0.05 }); else if (SOFT.includes(k)) this.#play('dirt', { ...o, g: 0.4, rate: 0.85 }); else if (STONE.includes(k)) this.#play('wall', o);
     else { this.#play(METAL.includes(k) ? 'metal' : 'wood', o); if (k === 'lamp' || k === 'tram') this.#play('glass', { ...o, t: k === 'lamp' ? 0.35 : 0.05, g: 0.5 }); }
   }
+  /** Zpráva ve vysílačce: dvě krátká klapnutí */
+  radio() { this.#play('click', { g: 0.35, rate: 1.7, wet: 0 }); this.#play('click', { g: 0.22, rate: 1.25, t: 0.09, wet: 0 }); }
   /** Tříštivá střela: malý výbuch na povrchu */
   burst(pos) { this.#play('boom', { pos, ref: 40, g: 0.55, rate: 1.45 }); }
   /** Vyřazená část vlastního tanku */
@@ -119,8 +134,8 @@ export class AudioSystem {
   ambient(map, cond = 'clear', fall = null) {
     if (!this.ctx) return; this.stopAmbient(); this.space(map); const t = this.ctx.currentTime, cold = map === 'zima';
     const add = (name, g) => { const q = this.#loop(name, this.loops); if (q) { q.g.gain.setTargetAtTime(g / RUN, t, 0.8); this.amb.push(q); } }; this.amb = [];
-    add(cold || cond === 'storm' ? 'wind-cold' : 'wind', cond === 'storm' ? (fall === 'rain' ? 0.16 : 0.42) : map === 'udoli' ? 0.07 : 0.1); if (fall === 'rain') add('rain', 0.3); if (cond === 'night' && !cold) add('night', map === 'pevnost' ? 0.035 : 0.06);
-    if (map === 'udoli' && (cond === 'clear' || cond === 'dusk')) this.birds = setInterval(() => { if (this.ctx.state !== 'running' || Math.random() < 0.6 || !this.lp) return; const a = Math.random() * 6.28, r = 22 + Math.random() * 45; this.#play('bird', { pos: { x: this.lp.x + Math.sin(a) * r, y: this.lp.y, z: this.lp.z + Math.cos(a) * r }, ref: 20, g: 0.13, vary: 0.12 }); }, 2600);
+    add(cold || cond === 'storm' ? 'wind-cold' : 'wind', cond === 'storm' ? (fall === 'rain' ? 0.16 : 0.42) : map === 'udoli' ? 0.07 : 0.1); if (fall === 'rain') add('rain', 0.3); if (cond === 'night' && !cold) add('night', map === 'pevnost' ? 0.035 : 0.06); if (map === 'pristav') add('sea', cond === 'storm' ? 0.3 : 0.17);
+    const call = { udoli: 'bird', pristav: 'gull' }[map]; if (call && (cond === 'clear' || cond === 'dusk')) this.birds = setInterval(() => { if (this.ctx.state !== 'running' || Math.random() < 0.6 || !this.lp) return; const a = Math.random() * 6.28, r = 22 + Math.random() * 45; this.#play(call, { pos: { x: this.lp.x + Math.sin(a) * r, y: this.lp.y, z: this.lp.z + Math.cos(a) * r }, ref: 20, g: 0.13, vary: 0.12 }); }, 2600);
   }
   thunder() { this.#play('shot-far', { g: 0.75, rate: 0.42, vary: 0.15, t: 0.6 + Math.random() * 2, wet: 0.8 }); }
   stopAmbient() { for (const q of this.amb || []) q.s.stop(); this.amb = null; clearInterval(this.birds); }

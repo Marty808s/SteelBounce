@@ -117,9 +117,9 @@ export class AIController {
   /** Vrací true, když povel určuje, kam jet */
   #follow() {
     const o = this.order, t = this.tank, m = this.match; if (!o) return false;
-    if (m.time > o.until || (o.target && !o.target.alive) || (o.type === 'follow' && !m.player.alive)) { this.order = null; return false; }
+    if (m.time > o.until || (o.target && !o.target.alive) || (o.type === 'follow' && !(o.leader || m.player).alive)) { this.order = null; return false; }
     let x = o.x, z = o.z;
-    if (o.type === 'follow') { const p = m.player, a = p.yaw + [2.5, -2.5, 3.14][o.i % 3]; x = p.pos.x + Math.sin(a) * 15; z = p.pos.z + Math.cos(a) * 15; }
+    if (o.type === 'follow') { const p = o.leader || m.player, a = p.yaw + [2.5, -2.5, 3.14][o.i % 3]; x = p.pos.x + Math.sin(a) * 15; z = p.pos.z + Math.cos(a) * 15; }
     else if (o.type === 'attack') { if (o.target) { x = o.target.pos.x; z = o.target.pos.z; if (this.target && t.pos.distanceTo(o.target.pos) < t.config.ai.range) return false; } else if (this.target) return false; }
     else { x += [0, 12, -12][o.i % 3]; z += [9, -7, -7][o.i % 3]; }
     const d = Math.hypot(x - t.pos.x, z - t.pos.z), near = o.type === 'attack' ? 18 : 9; this.#set('order');

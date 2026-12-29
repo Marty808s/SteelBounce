@@ -8,7 +8,7 @@ import { surfaceTile } from '../utils/textures.js';
 import { box, cyl, at, ring } from '../tank/kit.js';
 import { makeRng } from '../utils/math.js';
 
-const SCALE = { plaster: 0.25, brick: 0.45, stone: 0.4, tiles: 0.32, wood: 0.5, concrete: 0.22, metal: 0.35, plate: 0.5, adobe: 0.2, burlap: 0.55, plain: 1 };
+const SCALE = { plaster: 0.25, brick: 0.45, stone: 0.4, tiles: 0.32, wood: 0.5, concrete: 0.22, metal: 0.35, plate: 0.5, paint: 0.2, adobe: 0.2, burlap: 0.55, plain: 1, glass: 1 };
 const kits = {}; let deep = false; // deep = kvalita Ultra: spáry a cihly mají hloubku
 const DEPTH = { brick: 0.028, stone: 0.05, wood: 0.022, tiles: 0.05, adobe: 0.03, plaster: 0.02, burlap: 0.05 };
 /** Posune texturu podle úhlu pohledu, takže spáry opravdu ustupují do zdi */
@@ -28,6 +28,7 @@ function mats() {
   const materials = kits[deep] = {};
   for (const k of Object.keys(SCALE)) {
     if (k === 'plain') { materials[k] = snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 })); continue; }
+    if (k === 'glass') { materials[k] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.55, envMapIntensity: 1.7 }); continue; } // sklo odráží oblohu
     const t = surfaceTile(k, deep ? 512 : 256);
     if (deep && DEPTH[k]) { materials[k] = relief(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, vertexColors: true, metalness: 0 }), k); continue; }
     materials[k] = snowy(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, vertexColors: true, metalness: k === 'metal' ? 0.5 : k === 'plate' ? 0.7 : 0 }));
@@ -63,8 +64,13 @@ function roof(b, w, eave, ridge, d, over = 0.5, mat = 'tiles', color = '#ffffff'
   const run = w / 2, rise = ridge - eave, a = Math.atan2(rise, run), len = Math.hypot(run, rise) + over;
   for (const s of [-1, 1]) { const g = B(len, 0.16, d + over * 2); g.translate(-len / 2 + 0.04, 0.09, 0); if (s < 0) g.rotateY(Math.PI); g.rotateZ(-s * -a); b(mat, g.translate(0, ridge, z), color); }
 }
+/** Záclony a zatažené závěsy v části oken, ať nejsou všechna stejná */
+function curtain(b, x, y, z, ry, w, h) {
+  const q = Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7)) * 10 % 1; if (q > 0.62) return; const c = Math.cos(ry * Math.PI / 180), s = Math.sin(ry * Math.PI / 180), col = ['#cfc8b6', '#b9ad96', '#a8b0ac', '#c2b08c'][q * 40 % 4 | 0], T = 0.146;
+  if (q < 0.2) b('plain', at(B(w * 0.98, h * 0.45, T), x, y + h * 0.27, z, 0, ry), col); else for (const e of [-1, 1]) b('plain', at(B(w * 0.2, h * 0.98, T), x + c * e * w * 0.39, y, z - s * e * w * 0.39, 0, ry), col);
+}
 function windowAt(b, x, y, z, ry, w = 0.9, h = 1.15, shutter = null) {
-  b('plain', at(B(w + 0.2, h + 0.2, 0.09), x, y, z, 0, ry), '#d8d0bd'); b('plain', at(B(w, h, 0.12), x, y, z, 0, ry), '#1c2226');
+  b('plain', at(B(w + 0.2, h + 0.2, 0.09), x, y, z, 0, ry), '#d8d0bd'); b('glass', at(B(w, h, 0.12), x, y, z, 0, ry), '#39444a'); curtain(b, x, y, z, ry, w, h);
   b('plain', at(B(0.06, h, 0.15), x, y, z, 0, ry), '#cfc7b4'); b('plain', at(B(w, 0.06, 0.15), x, y + h * 0.12, z, 0, ry), '#cfc7b4'); b('concrete', at(B(w + 0.4, 0.09, 0.3), x, y - h / 2 - 0.12, z, 0, ry), '#cfc8ba');
   if (shutter) { const c = Math.cos(ry * Math.PI / 180), s = Math.sin(ry * Math.PI / 180); for (const e of [-1, 1]) b('wood', at(B(w * 0.52, h + 0.1, 0.07), x + c * e * (w * 0.82), y, z - s * e * (w * 0.82), 0, ry), shutter); }
 }
@@ -156,7 +162,7 @@ const BUILD = {
   tenement(b, o) {
     const v = o.v || 0, c = ['#e8d9b8', '#d9c0a0', '#cfd0c0', '#dcb9a0', '#e6dccb', '#c9b8a8'][v % 6];
     b('plaster', gable(10.6, 10.4, 13.8, 15.6), c); b('stone', at(B(10.9, 2, 15.9), 0, -0.1, 0)); for (const y of [3.6, 10.2]) b('concrete', at(B(11, 0.26, 16), 0, y, 0), '#d8d0be'); roof(b, 10.6, 10.4, 13.8, 15.6, 0.35, 'tiles', ['#d8c0b0', '#b9a8a0', '#ffffff'][v % 3]);
-    const win = (x, y, z, ry, w = 1.05, h = 1.6) => { b('plain', at(B(w + 0.24, h + 0.24, 0.1), x, y, z, 0, ry), '#d6cdb8'); b('plain', at(B(w, h, 0.14), x, y, z, 0, ry), '#1b2125'); b('plain', at(B(0.07, h, 0.17), x, y, z, 0, ry), '#cfc7b4'); b('plain', at(B(w, 0.07, 0.17), x, y + h * 0.18, z, 0, ry), '#cfc7b4'); };
+    const win = (x, y, z, ry, w = 1.05, h = 1.6) => { b('plain', at(B(w + 0.24, h + 0.24, 0.1), x, y, z, 0, ry), '#d6cdb8'); b('glass', at(B(w, h, 0.14), x, y, z, 0, ry), '#39444a'); curtain(b, x, y, z, ry, w, h); b('plain', at(B(0.07, h, 0.17), x, y, z, 0, ry), '#cfc7b4'); b('plain', at(B(w, 0.07, 0.17), x, y + h * 0.18, z, 0, ry), '#cfc7b4'); };
     for (const e of [-1, 1]) { for (const z of [-6, -3, 0, 3, 6]) { if (z) win(e * 5.31, 1.95, z, 90, v % 2 ? 1.9 : 1.05, 1.7); win(e * 5.31, 5.5, z, 90); win(e * 5.31, 8.6, z, 90); } doorAt(b, e * 5.35, 0, 90, 1.4, 2.5, '#6b4c36'); for (const x of [-3, 0, 3]) { win(x, 5.5, e * 7.81, 0); win(x, 8.6, e * 7.81, 0); if (x) win(x, 1.95, e * 7.81, 0); } win(0, 11.8, e * 7.81, 0, 0.8, 1); }
     for (const z of [-4.6, 4.6]) { b('brick', at(B(1.3, 2.6, 0.75), 1.6, 13.2, z)); b('concrete', at(B(1.5, 0.14, 0.95), 1.6, 14.5, z)); }
     if (v % 2) for (const z of [-3, 3]) { b('concrete', at(B(1.1, 0.16, 2.6), 5.8, 4.5, z), '#c9c1b0'); for (const q of [-1.2, -0.6, 0, 0.6, 1.2]) b('plain', at(B(0.05, 0.9, 0.05), 6.3, 5, z + q), '#33352f'); b('plain', at(B(0.07, 0.07, 2.6), 6.3, 5.45, z), '#33352f'); }
@@ -178,6 +184,41 @@ const BUILD = {
     b('metal', at(box(2.4, 2.1, 11.6, 0.18), 0, 1.75, 0), '#a8402f'); b('metal', at(box(2.44, 0.5, 11.7, 0.1), 0, 1.0, 0), '#d9cda8'); b('metal', at(box(2.2, 0.28, 10.8, 0.12), 0, 2.92, 0), '#c9c4b2'); for (const e of [-1, 1]) { for (let i = 0; i < 7; i++) b('plain', at(B(0.08, 0.85, 1.2), e * 1.2, 2.1, -4.6 + i * 1.53), '#1b2125'); b('plain', at(B(1.8, 0.9, 0.08), 0, 2.1, e * 5.8), '#1b2125'); b('plain', at(cyl(0.14, 0.14, 0.1, 'z', 12), 0, 1.1, e * 5.86), '#e8dfc0'); for (const z of [-3.6, -2.4, 2.4, 3.6]) b('metal', at(cyl(0.36, 0.36, 0.14, 'x', 16), e * 0.72, 0.36, z), '#4a423c'); } for (const s of [-1, 1]) b('plain', at(B(0.05, 0.05, 1.9), 0, 3.5, s * 0.75, s * 32), '#33352f'); for (const x of [-0.72, 0.72]) b('metal', at(B(0.08, 0.1, 17), x, 0.05, 0), '#6b6660');
   },
   monument(b) { b('stone', at(new THREE.CylinderGeometry(2.7, 2.9, 1.3, 8), 0, 0.2, 0)); b('stone', at(new THREE.CylinderGeometry(1.9, 2.1, 0.8, 8), 0, 1.1, 0)); b('concrete', at(B(1.7, 2.4, 1.7), 0, 2.5, 0), '#d6cfbf'); b('concrete', at(B(2.1, 0.25, 2.1), 0, 3.75, 0), '#d6cfbf'); const g = new THREE.ConeGeometry(0.75, 5.2, 4); g.rotateY(Math.PI / 4); b('concrete', at(g, 0, 6.4, 0), '#c9c2b2'); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; b('plain', at(cyl(0.09, 0.09, 0.9), Math.sin(a) * 2.5, 1.2, Math.cos(a) * 2.5), '#33352f'); } },
+  // --- přístav ---
+  quay(b, o) { const y = o.top - o.y; b('concrete', at(B(16, 9, 1.5), 0, y - 4.55, 0), '#a9a69b'); b('concrete', at(B(16, 0.3, 2.2), 0, y - 0.1, -0.2), '#c4c0b2'); b('concrete', at(B(16, 0.42, 0.55), 0, y + 0.2, 0.5), '#d2c79a'); for (const x of [-5.5, 0, 5.5]) b('plain', at(cyl(0.42, 0.42, 2.6, 'y', 10), x, y - 2.2, 0.95), '#1a1b1a'); b('plain', at(cyl(0.17, 0.2, 0.5, 'y', 10), 2.8, y + 0.25, -0.5), '#3a3c38'); b('plain', at(cyl(0.28, 0.24, 0.14, 'y', 10), 2.8, y + 0.54, -0.5), '#3a3c38'); },
+  ship(b, o) {
+    const hull = ['#40566e', '#84443a', '#4a6b58'][(o.v || 0) % 3], S = new THREE.Shape([[-5.2, -30], [5.2, -30], [5.4, -24], [5.4, 18], [3.6, 27], [0, 32.5], [-3.6, 27], [-5.4, 18], [-5.4, -24]].map(([x, z]) => new THREE.Vector2(x, -z)));
+    const lay = (h, y, k = 1) => { const g = new THREE.ExtrudeGeometry(S, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.scale(k, 1, k); return g.translate(0, y, 0); }; // dno je ve výšce 0, hladina v šesti metrech
+    b('paint', lay(5.4, 0, 0.94), '#96402f'); b('paint', lay(4.6, 5.4), hull); b('paint', lay(0.16, 10, 1.012), '#d8d2c2'); b('wood', lay(0.1, 9.96, 0.985), '#9a8468');
+    // nákladové prostory, nástavba a komín
+    for (const z of [-7, 4, 15]) { b('paint', at(B(7, 1.1, 8), 0, 10.6, z), '#6c6f64'); b('paint', at(B(7.3, 0.18, 8.3), 0, 11.2, z), '#8b8d80'); }
+    b('paint', at(B(9, 3.2, 11), 0, 11.6, -19), '#ece6d8'); b('paint', at(B(8, 2.8, 8.6), 0, 14.6, -19.4), '#ece6d8'); b('paint', at(B(8.8, 2.3, 4.6), 0, 17.1, -17.6), '#ece6d8'); b('plain', at(B(8.9, 0.9, 4.7), 0, 17.5, -17.5), '#1b2427'); b('paint', at(B(9.6, 0.16, 5.6), 0, 18.35, -17.6), '#c9c4b4');
+    const f = new THREE.CylinderGeometry(1.25, 1.5, 5, 16); b('paint', at(f, 0, 18.4, -22.6, -6), hull); b('paint', at(new THREE.CylinderGeometry(1.3, 1.34, 1, 16), 0, 20, -22.8, -6), '#d9a23c');
+    for (const e of [-1, 1]) { for (let i = 0; i < 5; i++) b('plain', at(B(0.12, 0.7, 0.8), e * 4.5, 12, -23 + i * 2), '#1b2427'); for (let z = -28; z <= 22; z += 2.5) b('plain', at(B(0.05, 0.95, 0.05), e * 5.2, 10.6, z), '#d8d2c2'); b('plain', at(B(0.05, 0.05, 51), e * 5.2, 11.1, -3), '#d8d2c2'); b('paint', at(box(1.3, 1, 4.6, 0.3), e * 4.6, 14.2, -21), '#d06a2c'); }
+    for (const z of [-1.5, 9.5, 21]) { b('paint', at(cyl(0.22, 0.3, 11, 'y', 10), 0, 15.4, z), '#c9b27a'); for (const s of [-1, 1]) b('paint', at(cyl(0.1, 0.13, 8.4, 'y', 8), 0, 14.7, z + s * 2.9, s * 44), '#c9b27a'); }
+    b('plain', at(cyl(0.06, 0.08, 6, 'y', 6), 0, 21, -16.5), '#4a4c46');
+  },
+  crane(b) {
+    const c = '#d3a43e', d = '#94733a'; for (const x of [-5, 5]) { for (const z of [-4, 4]) { b('paint', at(B(0.8, 9.8, 0.8), x, 4.7, z), c); b('plain', at(B(1, 0.7, 1.7), x, 0.35, z), '#33352f'); } b('paint', at(B(0.7, 0.8, 8.4), x, 9.3, 0), c); b('paint', at(B(0.5, 0.5, 8.4), x, 2.2, 0), d); for (const s of [-1, 1]) b('paint', at(B(0.24, 0.24, 9.6), x, 5.8, 0, s * 42), d); }
+    for (const z of [-4, 4]) b('paint', at(B(10.6, 0.9, 0.8), 0, 9.3, z), c); b('paint', at(B(11, 0.3, 9), 0, 9.9, 0), d); b('paint', at(cyl(2.1, 2.3, 1, 'y', 20), 0, 10.5, 0), d);
+    b('paint', at(box(4, 3.2, 5.6, 0.15), 0, 12.6, -1), '#c9c2aa'); b('plain', at(B(3, 1.3, 0.1), 0, 13, 1.85), '#1b2427'); b('concrete', at(B(3.6, 2, 1.8), 0, 12, -4.4), '#8a877c');
+    // příhradové rameno nad vodou
+    const L = 25, a = 0.72, Y = (t) => 13.4 + Math.sin(a) * L * t, Z = (t) => 1.6 + Math.cos(a) * L * t, dg = -a * 180 / Math.PI; for (const [x, k] of [[-0.75, 0], [0.75, 0], [0, 1.1]]) b('paint', at(B(0.2, 0.2, L), x * 0.8, Y(0.5) + k, Z(0.5), dg), c); for (let i = 0; i < 12; i++) { const t = (i + 0.5) / 12; b('paint', at(B(1.3, 0.12, 0.12), 0, Y(t), Z(t)), d); for (const s of [-1, 1]) b('paint', at(B(0.1, 1.35, 0.1), s * 0.33, Y(t) + 0.55, Z(t), i % 2 ? 24 : -60, 0, s * 26), d); }
+    b('plain', at(cyl(0.05, 0.05, Y(1) - 5.5, 'y', 6), 0, (Y(1) + 5.5) / 2, Z(1)), '#22241f'); b('paint', at(box(0.7, 1, 0.5, 0.1), 0, 5.2, Z(1)), '#33352f'); b('plain', at(cyl(0.05, 0.05, 15, 'y', 6), 0, 18.6, 1.6 + Math.cos(a) * L * 0.27, 90 + dg - 34), '#22241f');
+  },
+  stack(b, o) { const r = makeRng((o.v || 0) * 17 + 3); for (const x of [-1.29, 1.29]) for (const y of [0, 2.6]) BUILD.container((m, g, c) => b(m, g.translate(x, y, (r() - 0.5) * 0.06), c), { v: r.int(0, 2) }); },
+  depot(b, o) {
+    const c = ['#d9b8a4', '#c9b9a8', '#e0c8b0'][(o.v || 0) % 3]; b('brick', gable(13.6, 5.2, 7.4, 29.6), c); b('concrete', at(B(13.9, 1.6, 29.9), 0, 0, 0)); roof(b, 13.6, 5.2, 7.4, 29.6, 0.5, 'metal', '#7f8a86');
+    for (const e of [-1, 1]) { for (const z of [-10, 0, 10]) { b('metal', at(B(0.2, 3.8, 4.2), e * 6.85, 1.9, z), ['#5f6a58', '#7a5a3c', '#56666f'][(o.v || 0) % 3]); b('concrete', at(B(0.3, 0.3, 4.8), e * 6.86, 4, z), '#b5ad9c'); b('concrete', at(B(1.6, 0.9, 5), e * 7.3, 0.1, z), '#a39e92'); } for (const z of [-5, 5]) b('plain', at(B(0.12, 1, 2.4), e * 6.84, 3.7, z), '#22292c'); b('metal', at(B(4.4, 4.2, 0.2), 0, 2.1, e * 14.86), '#5f6a58'); b('plain', at(B(2.2, 1, 0.12), 0, 5.6, e * 14.84), '#22292c'); }
+  },
+  cistern(b, o) {
+    const c = ['#d5d0c2', '#c2c8c4', '#cdbfa8'][(o.v || 0) % 3], g = new THREE.CylinderGeometry(6.6, 6.6, 8.6, 32); g.userData.round = 6.6; b('paint', at(g, 0, 3.8, 0), c); b('paint', at(new THREE.CylinderGeometry(1, 6.7, 1.1, 32), 0, 8.6, 0), c); b('concrete', at(new THREE.CylinderGeometry(7, 7.2, 1, 32), 0, 0, 0)); for (const y of [2.6, 5.4, 8]) b('paint', at(ring(6.65, 0.08, 'y', 36), 0, y, 0), '#8d8a7c');
+    for (let i = 0; i < 16; i++) { const a = i * 0.13 + 0.4; b('plain', at(B(1, 0.08, 0.7), Math.sin(a) * 7.05, 0.7 + i * 0.5, Math.cos(a) * 7.05, 0, a * 57.3), '#5c5f55'); } for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; b('plain', at(B(0.05, 0.9, 0.05), Math.sin(a) * 6.4, 8.8, Math.cos(a) * 6.4), '#5c5f55'); } b('plain', at(ring(6.4, 0.04, 'y', 36), 0, 9.25, 0), '#5c5f55'); b('paint', at(cyl(0.2, 0.2, 4, 'z', 10), 3, 0.7, 7.5), '#8a4a34');
+  },
+  lighthouse(b) {
+    for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(2.3 - (i + 1) * 0.17, 2.3 - i * 0.17, 3.6, 20); g.userData.round = 2; b('paint', at(g, 0, 1.6 + i * 3.6, 0), i % 2 ? '#b8402c' : '#f0ead8'); } b('stone', at(new THREE.CylinderGeometry(2.7, 3.2, 2, 20), 0, 0, 0)); b('concrete', at(new THREE.CylinderGeometry(2.3, 1.9, 0.5, 20), 0, 18, 0), '#d6cfbf');
+    b('plain', at(new THREE.CylinderGeometry(1.1, 1.1, 2, 12), 0, 19.2, 0), '#f3e6a8'); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; b('plain', at(B(0.1, 2, 0.1), Math.sin(a) * 1.25, 19.2, Math.cos(a) * 1.25), '#33352f'); b('plain', at(B(0.06, 0.9, 0.06), Math.sin(a) * 2.1, 18.7, Math.cos(a) * 2.1), '#33352f'); } b('paint', at(new THREE.ConeGeometry(1.7, 1.5, 16), 0, 20.9, 0), '#8a2f22'); b('plain', at(ring(2.1, 0.04, 'y', 24), 0, 19.15, 0), '#33352f');
+  },
   // --- zničitelné (instancované) ---
   lamp(b) { b('plain', at(new THREE.CylinderGeometry(0.06, 0.11, 5.2, 8), 0, 2.4, 0), '#2e332c'); b('plain', at(B(0.08, 0.08, 1.1), 0, 4.95, 0.45), '#2e332c'); b('plain', at(new THREE.CylinderGeometry(0.1, 0.26, 0.3, 8), 0, 4.8, 0.95), '#2e332c'); b('plain', at(new THREE.SphereGeometry(0.15, 8, 6), 0, 4.64, 0.95), '#efe6c4'); },
   barricade(b) { const r = makeRng(12); for (let i = 0; i < 26; i++) { const q = 0.3 + r() * 0.5; b(r() < 0.5 ? 'stone' : 'brick', at(box(q * 1.5, q, q, 0.04), (r() - 0.5) * 5.8, 0.15 + r() * 0.7, (r() - 0.5) * 1.3, r() * 60, r() * 360, r() * 60)); } for (let i = 0; i < 9; i++) b('wood', at(B(0.2, 0.14, 2.2 + r() * 1.6), (r() - 0.5) * 5, 0.9 + r() * 0.5, (r() - 0.5) * 0.7, (r() - 0.5) * 60, r() * 360), '#8a7258'); for (const x of [-2, 0.4, 2.3]) { const t = new THREE.TorusGeometry(0.42, 0.16, 8, 16); b('plain', at(t, x, 0.95, 0.5, -70, x * 40), '#1c1b1a'); } b('wood', at(B(2.2, 1.2, 0.8), -1.3, 0.75, -0.3, 8, 14, 6), '#9a7a58'); },

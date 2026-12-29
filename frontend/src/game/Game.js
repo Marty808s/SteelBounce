@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Match, TICK } from './Match.js';
 import { LocalSession, OnlineSession } from '../multiplayer/Session.js';
-import { cleanUsername, loadUsername, saveUsername } from '../multiplayer/online.js';
+import { cleanCode, cleanUsername, codeFromLink, loadUsername, roomLink, saveUsername } from '../multiplayer/online.js';
 import { makeCommand, SHELLS } from '../tank/TankSim.js';
 import { Post } from '../utils/Post.js';
 import { Life } from '../environment/Life.js';
@@ -50,8 +50,10 @@ export class Game {
       tryCamo: (id, c) => this.showTank(id, getCamo(c)),
       setCamo: (id, c) => { const ok = this.profile.setCamo(id, c); if (ok) this.showTank(id); return ok; },
       resetProgress: () => { this.profile.reset(); this.change('tank', 'vosa'); },
-      start: () => this.startMatch(), train: () => this.startMatch(true), mission: (id) => this.startMatch(false, getMissionDef(id)), toCampaign: () => { this.toMenu(); this.menu.open('campaign'); }, resume: () => this.resume(), restart: () => this.online ? this.startOnline() : this.startMatch(!!this.training, this.mission), quit: () => this.toMenu(), toBattle: () => { this.toMenu(); this.menu.open('battle'); }, garage: () => { this.toMenu(); this.menu.open('tanks'); },
-      username: () => this.username, setUsername: (n) => (this.username = saveUsername(n)), online: () => this.startOnline(), cancelOnline: () => this.cancelOnline(), startNow: () => this.lobbyRoom?.send('start'),
+      start: () => this.startMatch(), train: () => this.startMatch(true), mission: (id) => this.startMatch(false, getMissionDef(id)), toCampaign: () => { this.toMenu(); this.menu.open('campaign'); }, resume: () => this.resume(), restart: () => this.online ? this.rematch() : this.startMatch(!!this.training, this.mission), quit: () => this.toMenu(), toBattle: () => { this.toMenu(); this.menu.open('battle'); }, garage: () => { this.toMenu(); this.menu.open('tanks'); },
+      username: () => this.username, setUsername: (n) => (this.username = saveUsername(n)), online: (how) => this.startOnline(how), cancelOnline: () => this.cancelOnline(), lobby: (type, data) => this.lobbyRoom?.send(type, data), rematch: () => this.rematch(), roomLink,
+      /** Volby zakladatele se pamatují pro příští místnost */
+      roomConfig: (c) => { for (const [k, v] of Object.entries(c)) this.change({ size: 'roomSize', map: 'roomMap', coop: 'roomCoop', bots: 'roomBots', difficulty: 'roomDifficulty' }[k], v); this.lobbyRoom?.send('config', c); },
     });
     this.input.onUnlock = () => { if (this.state === 'play') this.pause(); };
     addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (this.state === 'play') this.pause(); });
@@ -63,7 +65,7 @@ export class Game {
   }
   async init() {
     await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); this.menu.root_('main'); this.loadEl.hidden = true; this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
+    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(); this.menu.root_('main'); if (code) this.menu.open('online', { code }); if (code) this.menu.roomCode = code; } this.loadEl.hidden = true; this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   showTank(id, camo = this.profile.camo(id)) { this.showroom?.setTank(id, camo); }
   mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }
@@ -98,27 +100,40 @@ export class Game {
     const k = t.config.scale || 1, n = String(t.team ? 200 + (this.number += 7) % 700 : (this.number += 3)), v = new TankView(k > 1 ? getTank(t.config.id) : t.config, { number: k > 1 ? '' : n, enemy: t.team !== this.match.player.team, camo: t.id === this.match.playerId ? this.profile.camo(t.config.id) : null }); v.k = k; v.group.scale.setScalar(k);
     v.setGround(this.data); if (this.def.look.night) v.headlights(t.id === this.match.playerId); this.scene.add(v.group); this.views.set(t.id, v); v.sync(t, 1, 0); return v;
   }
-  async startOnline() {
-    const name = cleanUsername(this.username);
+  /** how: {} = rychlá hra, { invite: true } = nová místnost, { code } = do místnosti kamaráda */
+  async startOnline(how = {}) {
+    const name = cleanUsername(this.username), S = this.settings, code = cleanCode(how.code);
     if (name.length < 2) { this.menu.open('online'); return; }
     this.disposeMatch(); this.audio.unlock(); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = tr('Online hra'); this.loadEl.querySelector('span').textContent = tr('Připojuji se k serveru'); this.loadEl.hidden = false;
+    let room;
     try {
-      this.cancelOnline(false); const room = await OnlineSession.connect({ name, tank: this.settings.tank, size: this.settings.teamSize }); this.lobbyRoom = room;
-      if (room.state.phase === 'lobby') {
-        this.state = 'menu'; this.loadEl.hidden = true; this.#showLobby(room);
-        await new Promise((resolve, reject) => {
-          const onChange = () => { this.#showLobby(room); if (room.state.phase === 'running') { room.onStateChange.remove(onChange); resolve(); } };
-          room.onStateChange(onChange); const lost = () => reject(new Error(tr('Spojení se serverem skončilo.'))); room.onLeave.once(lost); room.onDrop.once(lost); onChange();
-        });
-      }
-      await this.#bootOnline(room);
+      this.cancelOnline(false);
+      room = await OnlineSession.connect({ name, tank: S.tank, size: S.teamSize, code, invite: how.invite ? { size: S.roomSize, map: S.roomMap, coop: S.roomCoop, bots: S.roomBots, difficulty: S.roomDifficulty } : null });
     } catch (e) {
-      this.cancelOnline(); this.state = 'menu'; this.loadEl.hidden = true; this.menu.root_('online', { error: e.message || tr('Server není dostupný') });
+      const gone = code && (e.code === 522 || e.code === 525 || /not found|locked|expired/i.test(e.message || ''));
+      this.#onlineError(gone ? 'Místnost s tímhle kódem není, je plná, nebo se v ní právě hraje.' : e.message || 'Server není dostupný'); return;
     }
+    await this.#wait(room);
   }
+  #onlineError(error) { this.cancelOnline(false); this.state = 'menu'; this.loadEl.hidden = true; this.audio.music(true); this.menu.root_('online', { error }); }
+  /** Čekárna: ukazuje se, dokud server nespustí bitvu. Po bitvě se sem hráči vracejí na odvetu. */
+  async #wait(room) {
+    this.lobbyRoom = room; this.state = 'menu'; this.loadEl.hidden = true; this.lobbyKey = null; room.send('ready');
+    try {
+      await new Promise((resolve, reject) => {
+        const off = () => { room.onStateChange.remove(change); room.onLeave.remove(lost); room.onDrop.remove(lost); };
+        const change = () => { if (this.lobbyRoom !== room) { off(); return; } if (room.state.phase === 'running') { off(); resolve(); } else this.#showLobby(room); }, lost = () => { off(); if (this.lobbyRoom === room) reject(new Error('Spojení se serverem skončilo.')); };
+        room.onStateChange(change); room.onLeave(lost); room.onDrop(lost); change();
+      });
+      await this.#bootOnline(room);
+    } catch (e) { console.warn(e); this.#onlineError(e.message); }
+  }
+  /** Zpět do stejné místnosti po bitvě */
+  rematch() { const room = this.session?.room; if (!this.online || !room || this.state !== 'result') return; this.disposeMatch(true); this.online = false; this.audio.music(true); this.renderer.toneMappingExposure = 0.95; this.#wait(room); }
   #showLobby(room) {
-    const players = [...(room.state?.players?.values?.() || [])].map((p) => ({ name: p.name, team: p.team })), wait = room.state.countdown, size = room.state.size, early = room.state.host === room.sessionId && players.length > 1 && players.length < size * 2 && !wait, key = JSON.stringify([players, early]);
-    if (this.menu.current !== 'lobby' || this.lobbyKey !== key) { this.lobbyKey = key; this.menu.root_('lobby', { mapId: room.state.mapId, players, wait, size, early }); } else this.menu.lobbyWait(wait);
+    const s = room.state, players = [...(s.players?.values?.() || [])].filter((p) => !p.bot).map((p) => ({ name: p.name, team: p.team, tank: p.tank, me: p.id === room.sessionId, host: p.id === s.host, ready: p.ready }));
+    const d = { mapId: s.mapId, players, wait: s.countdown, fill: s.wait, size: s.size, invite: s.invite, code: s.code, coop: s.coop, bots: s.bots, difficulty: s.difficulty, mapChoice: s.mapChoice, host: s.host === room.sessionId, ended: s.phase === 'ended' }, key = JSON.stringify({ ...d, wait: d.wait > 0, fill: 0 });
+    if (this.menu.current !== 'lobby' || this.lobbyKey !== key) { this.lobbyKey = key; this.menu.root_('lobby', d); } else this.menu.lobbyWait(d);
   }
   async #bootOnline(room) {
     const info = OnlineSession.createMatch(room), set = this.settings, def = getMap(info.mapId); this.online = true; this.mission = null; this.played = null; this.audio.music(false); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = tr(def.name); this.loadEl.querySelector('span').textContent = tr('Připravuji bojiště'); this.loadEl.hidden = false;
@@ -128,7 +143,7 @@ export class Game {
     this.def = def; this.data = data; this.number = 101; for (const t of m.tanks) this.addView(t);
     this.camera.clearViewOffset(); this.camera.fov = set.fov; this.camera.updateProjectionMatrix(); this.rig.baseFov = set.fov; this.rig.reset(m.player.yaw); this.rig.update(0.016, m.player, this.views.get(m.playerId), m.world); this.mapView.update(0.016, this.camera, this.rig.focus); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.draw(this.scene);
     await Promise.race([this.audio.ready, new Promise((r) => setTimeout(r, 4000))]);
-    this.hud.start(m, topo, this.training, { crew: this.settings.crew }); this.hud.resize(); for (const t of m.tanks) this.audio.engine(t.id, t.config.sound); this.audio.ambient(def.id, def.condition, def.look.fall); this.audio.pause(false); this.gun = { point: new THREE.Vector3(), dist: 100, chance: null }; this.endT = 0; this.wasReload = 0; await locking; this.input.clear(); this.input.enabled = true; this.loadEl.hidden = true; this.hudEl.hidden = false; this.state = 'play'; this.last = performance.now();
+    this.hud.start(m, topo, this.training, { crew: this.settings.crew, online: true }); this.hud.resize(); for (const t of m.tanks) this.audio.engine(t.id, t.config.sound); this.audio.ambient(def.id, def.condition, def.look.fall); this.audio.pause(false); this.gun = { point: new THREE.Vector3(), dist: 100, chance: null }; this.endT = 0; this.wasReload = 0; await locking; this.input.clear(); this.input.enabled = true; this.loadEl.hidden = true; this.hudEl.hidden = false; this.state = 'play'; this.last = performance.now();
     if (!this.input.active) this.waitClick();
   }
   cancelOnline(toMenu = true) { if (this.lobbyRoom) { this.lobbyRoom.leave(); this.lobbyRoom = null; } if (toMenu) { this.state = 'menu'; this.menu.root_('main'); } }
@@ -138,15 +153,15 @@ export class Game {
   async resume() { if (this.resuming) return; this.resuming = true; const ok = await this.input.lock(); this.resuming = false; if (this.state !== 'pause') return; this.menu.hide(); if (!ok) { this.waitClick(); return; } this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); }
   finish() {
     if (this.training) { this.state = 'result'; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(true); this.menu.root_('trained', this.profile.finishTraining(TRAINING_CREDITS)); this.audio.music(true); return; }
-    this.endKillCam(); this.state = 'result'; this.input.enabled = false; this.input.release(); const m = this.match; this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(m.state === 'won'); const reward = this.profile.reward(m.player.config.id, { stats: m.player.stats, state: m.state, reason: m.reason, hp: m.player.alive ? m.player.hp / m.player.maxHp : 0, difficulty: this.played }), M = this.mission; setTimeout(() => { if (this.state === 'result') this.audio.music(true); }, 3500); this.menu.root_('result', { mission: M && { def: M, ...this.profile.finishMission(M, evalStars(M, m)) }, mode: m.mode, wave: m.rules?.wave, reward, tank: m.player.config, state: m.state, reason: m.reason, stats: m.player.stats, time: m.time, kills: m.player.stats.kills, foes: this.online ? m.tanks.filter((t) => t.team !== m.player.team).length : m.foesTotal }); }
+    this.endKillCam(); this.state = 'result'; this.input.enabled = false; this.input.release(); const m = this.match; this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(m.state === 'won'); const reward = this.profile.reward(m.player.config.id, { stats: m.player.stats, state: m.state, reason: m.reason, hp: m.player.alive ? m.player.hp / m.player.maxHp : 0, difficulty: this.played }), M = this.mission; setTimeout(() => { if (this.state === 'result') this.audio.music(true); }, 3500); this.menu.root_('result', { mission: M && { def: M, ...this.profile.finishMission(M, evalStars(M, m)) }, mode: m.mode, wave: m.rules?.wave, online: this.online, reward, tank: m.player.config, state: m.state, reason: m.reason, stats: m.player.stats, time: m.time, kills: m.player.stats.kills, foes: this.online ? m.tanks.filter((t) => t.team !== m.player.team).length : m.foesTotal }); }
   startKillCam() {
     const p = this.match.player, d = p.death; if (!d || d.splash || d.arc || d.from.distanceTo(d.pos) < 6) return false;
     d.dir = d.pos.clone().sub(d.from).normalize(); this.fx.clearSmoke(); this.killcam = new KillCam(this.scene, this.match.world, { ...d, pen: d.shell === 'ap' }, p, this.views.get(p.id), this.profile.camo(p.config.id)); return true;
   }
   endKillCam() { this.killcam?.dispose(); this.killcam = null; this.hud.kill(null); }
   toMenu() { this.cancelOnline(false); this.disposeMatch(); this.online = false; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.renderer.toneMappingExposure = 0.95; this.state = 'menu'; this.audio.music(true); this.menu.root_('main'); }
-  disposeMatch() {
-    if (!this.match) return; this.session?.dispose(); this.audio.stopAll(); this.views.forEach((v) => v.dispose()); this.mapView.dispose(); this.baseView?.dispose(); this.baseView = null; this.beacon?.dispose(); this.beacon = null; this.endKillCam(); this.fx.dispose(); this.life.dispose(); const keep = new Set();
+  disposeMatch(keepRoom = false) {
+    if (!this.match) return; this.session?.dispose(keepRoom); this.audio.stopAll(); this.views.forEach((v) => v.dispose()); this.mapView.dispose(); this.baseView?.dispose(); this.baseView = null; this.beacon?.dispose(); this.beacon = null; this.endKillCam(); this.fx.dispose(); this.life.dispose(); const keep = new Set();
     this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !keep.has(o.geometry)) { keep.add(o.geometry); o.geometry.dispose(); } }); this.renderer.renderLists.dispose(); this.scene = this.match = this.session = null;
   }
 
@@ -157,7 +172,9 @@ export class Game {
   }
   play(dt) {
     const I = this.input, K = I.keys, m = this.match, p = m.player, c = this.cmd; I.edge(dt); const i = I.take(); this.rig.look(i.dx, i.dy, this.settings.sensitivity, this.settings.invertY); if (i.wheel) this.rig.wheel(Math.sign(i.wheel)); if ((i.pressed.has('ShiftLeft') || i.pressed.has('Mouse2')) && p.alive) this.rig.toggleSniper();
-    const ax = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); c.throttle = ax('KeyW', 'ArrowUp') - ax('KeyS', 'ArrowDown'); c.steer = ax('KeyA', 'ArrowLeft') - ax('KeyD', 'ArrowRight'); c.brake = K.has('Space'); c.fire = I.fire || !!i.clicked; c.repair = i.pressed.has('KeyR'); if (i.pressed.has('Digit1') || i.pressed.has('Numpad1')) c.shell = 0; if (i.pressed.has('Digit2') || i.pressed.has('Numpad2')) c.shell = 1; for (const [key, o] of [['KeyQ', 'follow'], ['KeyE', 'attack'], ['KeyC', 'hold']]) if (i.pressed.has(key) && p.alive && m.state === 'running') this.command(o); c.aim = this.aim; this.session.sendCommand(c); this.session.update(dt); this.render(dt, false);
+    const ax = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); c.throttle = ax('KeyW', 'ArrowUp') - ax('KeyS', 'ArrowDown'); c.steer = ax('KeyA', 'ArrowLeft') - ax('KeyD', 'ArrowRight'); c.brake = K.has('Space'); c.fire = I.fire || !!i.clicked; c.repair = i.pressed.has('KeyR'); if (this.online && i.pressed.has('KeyT')) { this.hud.radio(!this.hud.radioOn); this.audio.click('ok'); }
+    if (this.hud.radioOn) { const k = [1, 2, 3, 4, 5, 6].find((q) => i.pressed.has(`Digit${q}`) || i.pressed.has(`Numpad${q}`)); if (k) { this.session.room.send('say', k - 1); this.hud.radio(false); } } // otevřený seznam zpráv si čísla bere pro sebe
+    else { if (i.pressed.has('Digit1') || i.pressed.has('Numpad1')) c.shell = 0; if (i.pressed.has('Digit2') || i.pressed.has('Numpad2')) c.shell = 1; } for (const [key, o] of [['KeyQ', 'follow'], ['KeyE', 'attack'], ['KeyC', 'hold']]) if (i.pressed.has(key) && p.alive && m.state === 'running') this.command(o); c.aim = this.aim; this.session.sendCommand(c); this.session.update(dt); this.render(dt, false);
     if (this.wasReload > 0 && p.reload <= 0 && p.alive) this.audio.reloaded(); this.wasReload = p.reload; if (m.state !== 'running') {
       const was = this.endT; this.endT += dt; if (this.rig.sniper) this.rig.toggleSniper();
       // porážka: po chvíli záběr na střelce a vysvětlení, co se stalo
@@ -180,13 +197,13 @@ export class Game {
     const m = this.match, p = m.player, cam = this.camera, a = this.session.alpha; for (const t of m.tanks) if (!this.views.has(t.id)) { this.addView(t); this.audio.engine(t.id, t.config.sound); } if (quiet) { for (const t of m.tanks) { t.speed = 0; } }
     for (const t of m.tanks) this.views.get(t.id).sync(t, a, dt); const pv = this.views.get(p.id), w = this.watched(dt); this.rig.update(dt, w, this.views.get(w.id), m.world); this.killcam?.update(dt, cam); if (!this.killcam) pv.setVisible(!this.rig.sniper || this.rig.sky); if (!quiet) for (const t of m.tanks) if (t.team !== p.team) this.views.get(t.id).setVisible(!this.rig.sky || !t.alive || t.marked || this.hud.isSpotted(t)); if (!quiet) { this.rig.aimPoint(m, p, this.aim); this.traceGun(p); }
     this.lis ||= { r: new THREE.Vector3() }; this.lis.r.set(1, 0, 0).applyQuaternion(cam.quaternion); if (!quiet) this.audio.listener(cam.position, this.lis.r); this.events();
-    for (const t of m.tanks) { const d = t.pos.distanceTo(cam.position); if (!quiet) { this.fx.tankTrail(t, dt, d); if (d < 220) { const v = this.views.get(t.id), g = v.bp.gear; this.fx.trackMarks(t, v.k > 1 ? (v.wide ||= { trackX: g.trackX * v.k, trackWidth: g.trackWidth * v.k }) : g); } this.audio.updateEngine(t.id, t, t.pos, t === p, t === p ? Math.abs(this.cmd.throttle) : Math.min(1, Math.abs(t.speed) / 4)); if (d < 160) this.fx.damaged(t, dt); } }
+    for (const t of m.tanks) { const d = t.pos.distanceTo(cam.position); this.views.get(t.id).lod(d * cam.fov / 55 * (this.post?.scale < 1 ? 1.7 : 1)); /* když FPS klesají, ubírají se detaily dřív */ if (!quiet) { this.fx.tankTrail(t, dt, d); if (d < 220) { const v = this.views.get(t.id), g = v.bp.gear; this.fx.trackMarks(t, v.k > 1 ? (v.wide ||= { trackX: g.trackX * v.k, trackWidth: g.trackWidth * v.k }) : g); } this.audio.updateEngine(t.id, t, t.pos, t === p, t === p ? Math.abs(this.cmd.throttle) : Math.min(1, Math.abs(t.speed) / 4)); if (d < 160) this.fx.damaged(t, dt); } }
     for (const v of this.views.values()) if (v.dead) { // odhozená věž kouří, dokud nedopadne
       const w = this.lis.r; if (v.fly?.far) { v.turret.getWorldPosition(w); this.fx.smoke(w.x, w.y, w.z, 1, { tone: 0.12, s0: 0.8, s1: 2.6, life: 1.6, a: 0.6, spread: 0.2, up: 0.4 }); this.fx.flames(w.x, w.y, w.z, 0.4, 0.7); } else if (v.landed && !v.landed.done) { v.landed.done = true; const q = v.landed.pos; this.fx.dirt(q.x, q.y - 0.5, q.z, 14, { up: 2.2, v: 3.4, s1: 3, a: 0.6 }); this.fx.sparks(q.x, q.y - 0.4, q.z, 10, { x: 0, y: 1, z: 0 }, 6); } }
     this.baseView?.update(dt);
     if (this.bolt) { this.bolt -= dt; if (this.bolt < 0.16) this.scene.environmentIntensity = this.envI * (this.bolt > 0.1 || (this.bolt < 0.06 && this.bolt > 0) ? 4.5 : 1); if (this.bolt <= 0) { this.scene.environmentIntensity = this.envI; this.bolt = 9 + Math.random() * 16; if (!quiet) this.audio.thunder(); } } // blesk a hrom
     this.mapView.vegetation.flatten(m.tanks.filter((t) => t.alive && t.modules.track > 0).sort((x, y) => x.pos.distanceToSquared(cam.position) - y.pos.distanceToSquared(cam.position)).slice(0, 4).map((t) => { const l = t.config.dims.length * 0.42 + 2, w = t.brokenSide * t.config.dims.width * 0.4, s = Math.sin(t.yaw), c = Math.cos(t.yaw); return { x: t.pos.x - s * l + c * w, z: t.pos.z - c * l - s * w, r: 2.9 }; }));
-    this.life.update(dt, cam.position); this.fx.update(dt, cam.position, m.projectiles, a); this.focus ||= new THREE.Vector3(); this.focus.copy(this.rig.focus).addScaledVector(this.rig.dir, this.rig.sniper ? Math.min(this.rig.aimDist || 60, 140) : 28); this.focus.y = this.rig.focus.y; if (this.killcam) this.focus.copy(this.killcam.b); if (this.rig.sky) this.focus.copy(this.rig.target); this.mapView.update(dt, cam, this.focus); this.mapView.vegetation.setGrassVisible(!this.rig.sniper || this.rig.zoom < 2);
+    if (p.alive) this.audio.flyby(m.projectiles, dt, p.pos, p.id); this.life.update(dt, cam.position); this.fx.update(dt, cam.position, m.projectiles, a); this.focus ||= new THREE.Vector3(); this.focus.copy(this.rig.focus).addScaledVector(this.rig.dir, this.rig.sniper ? Math.min(this.rig.aimDist || 60, 140) : 28); this.focus.y = this.rig.focus.y; if (this.killcam) this.focus.copy(this.killcam.b); if (this.rig.sky) this.focus.copy(this.rig.target); this.mapView.update(dt, cam, this.focus); this.mapView.vegetation.setGrassVisible(!this.rig.sniper || this.rig.zoom < 2);
     if (!quiet) this.hud.notice(this.session.offline ? tr('Spojení vypadlo, připojuji zpět') : this.watchT > 2.5 ? tr('Jste vyřazeni, váš tým ještě bojuje') : '');
     this.beacon?.update(dt, p.pos); if (!quiet) this.hud.update(dt, { cam, rig: this.rig, aim: { dist: this.rig.aimDist }, gun: this.gun, fps: this.settings.fps ? `${this.fps || 0} fps, ${this.drawn?.calls ?? 0} volání, ${Math.round((this.drawn?.triangles ?? 0) / 1000)} tis. trojúhelníků` : '' }); this.draw(this.scene);
   }
@@ -206,13 +223,14 @@ export class Game {
     const m = this.match, me = m.playerId, fx = this.fx, au = this.audio, list = m.drain();
     if (this.training && this.state === 'play') this.train(list);
     for (const e of list) {
+      if (e.type === 'say') { this.hud.onSay(e); au.radio(); continue; }
       if (e.type === 'despawn') { const v = this.views.get(e.id); if (v) { if (m.byId.get(e.id)?.hp > 0) fx.smoke(v.group.position.x, v.group.position.y + 1, v.group.position.z, 6, { s1: 5 }); v.dispose(); this.views.delete(e.id); } au.stopEngine(e.id); this.hud.forget(e.id); continue; }
       if (['wave', 'escaped', 'order'].includes(e.type)) { this.hud.onRules(e); if (e.type !== 'order') au.click('start'); else au.click('ok'); continue; }
       if (e.type === 'spawn' || ((e.target || e.type === 'destroyed' || e.type === 'shot') && !this.views.has(e.target || e.id))) continue;
       if (e.type === 'shot') { const v = this.views.get(e.id), t = m.byId.get(e.id), own = e.id === me; v.shotImpulse(t.turretYaw); if (!own || !this.rig.sniper || this.rig.sky) fx.shot(e.pos, e.dir, clamp(t.config.gun.damage / 260, 0.55, 1.35)); else fx.smoke(e.pos.x + e.dir.x * 2, e.pos.y - 0.4, e.pos.z + e.dir.z * 2, 5, { vx: e.dir.x * 9, vz: e.dir.z * 9, tone: 0.7, a: 0.25, life: 0.8, s1: 2.5 }); au.shot(e.pos, t.config.sound.shot, own); const d = e.pos.distanceTo(this.camera.position); this.rig.shake = Math.max(this.rig.shake, own ? 0.75 : clamp(0.8 - d / 50, 0, 0.6)); }
       else if (e.type === 'blast') { fx.blast(e.pos, e.radius); au.explosion(e.pos); this.rig.shake = Math.max(this.rig.shake, clamp(0.9 - e.pos.distanceTo(this.camera.position) / 70, 0, 0.8)); }
-      else if (e.type === 'impact' && e.result === 'splash') { this.hud.onImpact(e); this.views.get(e.target).hit(1.4); if (e.target === me) this.rig.shake = 1; }
-      else if (e.type === 'impact') { fx.impact(e); au.impact(e, e.target === me); this.hud.onImpact(e); if (e.target) this.views.get(e.target).mark(e); if (e.target) this.views.get(e.target).hit(e.result === 'pen' ? 1.1 : 0.7); if (e.target === me) this.rig.shake = 1; }
+      else if (e.type === 'impact' && e.result === 'splash') { this.hud.onImpact(e); this.views.get(e.target).hit(1.4); if (e.target === me) { this.rig.shake = 1; au.impact({ kind: 'tank', result: 'ricochet' }, true); } }
+      else if (e.type === 'impact') { fx.impact(e); au.impact(e, e.target === me, e.shooter === me); this.hud.onImpact(e); if (e.target) this.views.get(e.target).mark(e); if (e.target) this.views.get(e.target).hit(e.result === 'pen' ? 1.1 : 0.7); if (e.target === me) this.rig.shake = 1; }
       else if (e.type === 'destroyed') { const t = m.byId.get(e.id); this.views.get(e.id).destroy(); fx.explode(t.pos.x, t.pos.y, t.pos.z); if (t.boss) for (const [x, z] of [[4, 2], [-3, 3], [1, -4]]) fx.explode(t.pos.x + x, t.pos.y + 1, t.pos.z + z); au.explosion(t.pos); this.hud.onDestroyed(e); this.rig.shake = Math.max(this.rig.shake, clamp(1.2 - t.pos.distanceTo(this.camera.position) / 60, 0, 1)); if (e.id === me && this.rig.sniper) this.rig.toggleSniper(); }
       else if (e.type === 'break') { if (e.what === 'tree') { this.mapView.vegetation.fell(e.ref, e.dx, e.dz); fx.broken('tree', e); au.crash(e, true); } else { const t = this.mapView.buildings.remove(e.ref, e.part, e.stub, e.dx, e.dz); if (t) { fx.broken(t, e); au.crash(e, false); } } }
       else if (e.type === 'collapse') { this.mapView.buildings.collapse(e.ref); fx.collapse(e.pos); au.collapse(e.pos); this.rig.shake = Math.max(this.rig.shake, clamp(1 - Math.hypot(e.pos.x - this.camera.position.x, e.pos.z - this.camera.position.z) / 70, 0, 0.8)); }

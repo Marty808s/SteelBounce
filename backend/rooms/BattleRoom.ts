@@ -3,21 +3,34 @@ import { Vector3 } from "three";
 import { Match, TICK } from "../../frontend/src/game/Match.js";
 import { buildMapData } from "../../frontend/src/environment/MapData.js";
 import { MAPS, getMap } from "../../frontend/src/environment/maps/index.js";
-import { getTank } from "../../frontend/src/tank/TankRegistry.js";
+import { TREE, getTank } from "../../frontend/src/tank/TankRegistry.js";
 import { makeCommand } from "../../frontend/src/tank/TankSim.js";
+import { DIFFICULTY } from "../../frontend/src/ai/AIController.js";
 import { BattleState, TankState } from "./BattleState.js";
 
 const MAX_TEAM = 4;
-const MIN_PLAYERS = 2;
 /** Kolikrát za sekundu se počítá a kolikrát se posílá stav; mezi stavy si prohlížeč pohyb dopočítá */
 const LOOP_HZ = 60;
 const PATCH_HZ = 30;
+const LOBBY_PATCH_HZ = 10;
 /** Odpočet před bitvou, když je místnost plná nebo ji zakladatel spustí (sekundy) */
 const START_WAIT = 5;
+/** Rychlá hra: jak dlouho se čeká na lidi, než volná místa doplní počítač (sekundy) */
+const FILL_WAIT = 30;
 /** Jak dlouho má hráč po výpadku na návrat (sekundy) */
 const RECONNECT_WAIT = 20;
+/** Za jak dlouho po konci bitvy se místnost otevře pro odvetu (milisekundy) */
+const RESET_WAIT = 3000;
+/** Hotové zprávy: první tři slyší jen vlastní tým, zbylé všichni. Texty má prohlížeč ve svém jazyce. */
+const SAY_COUNT = 6;
+const SAY_TEAM = 3;
+const NAMES = ["Havran", "Jestřáb", "Medvěd", "Kanec", "Zmije", "Vlk", "Sokol", "Jezevec", "Orel", "Krkavec", "Kuna", "Los"];
+/** Bez písmen a číslic, které se pletou (O a 0, I a 1) */
+const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const usedCodes = new Set<string>();
 
-type JoinOptions = { name?: string; tank?: string; size?: number };
+type Config = { size?: number; map?: string; coop?: boolean; bots?: boolean; difficulty?: string };
+type JoinOptions = Config & { name?: string; tank?: string; invite?: boolean };
 type CommandMessage = {
   seq?: number;
   throttle?: number;
@@ -28,6 +41,21 @@ type CommandMessage = {
   shell?: number;
   aim?: { x: number; y: number; z: number } | null;
 };
+
+function newCode(): string {
+  for (;;) {
+    let code = "";
+    for (let i = 0; i < 5; i++) code += LETTERS[Math.floor(Math.random() * LETTERS.length)];
+    if (!usedCodes.has(code)) {
+      usedCodes.add(code);
+      return code;
+    }
+  }
+}
+
+function shuffled<T>(list: readonly T[]): T[] {
+  return list.map((item) => [Math.random(), item] as const).sort((a, b) => a[0] - b[0]).map((pair) => pair[1]);
+}
 
 function cleanName(raw: unknown): string {
   return String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 16);
@@ -69,14 +97,44 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   match: Match | null = null;
   commands = new Map<string, ReturnType<typeof makeCommand>>();
   acks = new Map<string, { seq: number; age: number }>();
+  said = new Map<string, number[]>();
   acc = 0;
-  countdownTimer: { clear: () => void } | null = null;
+  /** Zakladatel nechce čekat na zbylé hráče */
+  early = false;
 
   messages = {
-    /** Zakladatel nechce čekat na zbylé hráče */
     start: (client: Client) => {
-      if (client.sessionId === this.state.host) this.#countdown();
+      if (!this.#isHost(client) || !this.#canStart()) return;
+      this.early = true;
+      this.#updateLobby();
     },
+    config: (client: Client, message: Config) => {
+      if (!this.#isHost(client) || !this.state.invite) return;
+      this.#configure(message);
+      this.early = false;
+      this.#updateLobby();
+    },
+    tank: (client: Client, tank: unknown) => {
+      const player = this.state.players.get(client.sessionId);
+      if (this.state.phase === "lobby" && player) player.tank = cleanTank(tank);
+    },
+    /** Přestup do druhého týmu, když je tam místo */
+    team: (client: Client) => {
+      const player = this.state.players.get(client.sessionId);
+      if (this.state.phase !== "lobby" || !player || this.state.coop) return;
+      if (this.#humans().filter((p) => p.team === 1 - player.team).length >= this.state.size) return;
+      player.team = 1 - player.team;
+      this.early = false;
+      this.#updateLobby();
+    },
+    /** Hráč zavřel výsledky a čeká na odvetu */
+    ready: (client: Client) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player || player.ready) return;
+      player.ready = true;
+      if (this.state.phase === "lobby") this.#updateLobby();
+    },
+    say: (client: Client, raw: unknown) => this.#say(client, Number(raw)),
     cmd: (client: Client, message: CommandMessage) => {
       if (this.state.phase !== "running" || !this.match) return;
       const cmd = makeCommand();
@@ -97,13 +155,16 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   };
 
   onCreate(options: JoinOptions): void {
-    this.state.size = clamp(Math.floor(Number(options?.size)) || 1, 1, MAX_TEAM);
-    this.maxClients = this.state.size * 2;
-    const map = MAPS[Math.floor(Math.random() * MAPS.length)] ?? MAPS[0];
-    this.state.mapId = map.id;
-    this.state.seed = (Math.random() * 1e9) | 0;
-    this.state.phase = "lobby";
-    this.setMetadata({ size: this.state.size, mapId: this.state.mapId, phase: "lobby" });
+    this.roomId = this.state.code = newCode();
+    this.state.invite = !!options?.invite;
+    this.#configure(this.state.invite ? options : { size: options?.size, map: "random", bots: true, coop: false, difficulty: "veteran" });
+    this.#newRound();
+    if (this.state.invite) this.setPrivate(true);
+    this.clock.setInterval(() => this.#second(), 1000);
+  }
+
+  onDispose(): void {
+    usedCodes.delete(this.state.code);
   }
 
   onAuth(_client: Client, options: JoinOptions): { name: string; tank: string } {
@@ -118,6 +179,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     player.id = client.sessionId;
     player.name = auth.name;
     player.tank = auth.tank;
+    player.team = this.#smallerTeam();
     this.state.players.set(client.sessionId, player);
     this.commands.set(client.sessionId, makeCommand());
     if (this.state.phase === "lobby") this.#updateLobby();
@@ -138,61 +200,199 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.#remove(client.sessionId);
   }
 
+  #isHost(client: Client): boolean {
+    return this.state.phase === "lobby" && client.sessionId === this.state.host;
+  }
+
+  #humans(): TankState[] {
+    return [...this.state.players.values()].filter((player) => !player.bot);
+  }
+
+  #capacity(): number {
+    return this.state.coop ? this.state.size : this.state.size * 2;
+  }
+
+  #smallerTeam(): number {
+    if (this.state.coop) return 0;
+    const humans = this.#humans();
+    return humans.filter((p) => p.team === 0).length <= humans.filter((p) => p.team === 1).length ? 0 : 1;
+  }
+
+  /** Volby zakladatele; velikost nejde zmenšit pod počet hráčů, kteří už čekají. */
+  #configure(c: Config): void {
+    const s = this.state;
+    const n = this.#humans().length;
+    const split = s.coop && c?.coop === false; // konec společné hry: hráči se rozdělí proti sobě
+    if (c?.coop !== undefined) s.coop = !!c.coop;
+    if (c?.bots !== undefined) s.bots = !!c.bots;
+    if (c?.difficulty !== undefined && Object.hasOwn(DIFFICULTY, c.difficulty)) s.difficulty = c.difficulty;
+    if (c?.size !== undefined) s.size = clamp(Math.floor(Number(c.size)) || 1, 1, MAX_TEAM);
+    if (n > MAX_TEAM) s.coop = false;
+    while (this.#capacity() < n) s.size++;
+    if (c?.map !== undefined) {
+      const next = MAPS.some((m) => m.id === c.map) ? String(c.map) : "random";
+      if (next !== s.mapChoice || !s.mapId) {
+        s.mapChoice = next;
+        this.#pickMap();
+      }
+    }
+    if (s.coop) for (const player of this.#humans()) player.team = 0;
+    else {
+      if (split) this.#humans().forEach((player, i) => (player.team = i % 2));
+      for (const player of this.#humans()) {
+        if (this.#humans().filter((p) => p.team === player.team).length > s.size) player.team = 1 - player.team;
+      }
+    }
+    this.#publish();
+  }
+
+  #publish(): void {
+    const size = this.state.size;
+    this.maxClients = this.#capacity();
+    void this.setMatchmaking({ maxClients: this.maxClients, metadata: { size, mapId: this.state.mapId, phase: this.state.phase } });
+    if (this.state.phase === "lobby" && this.clients.length < this.maxClients && this.locked) void this.unlock();
+  }
+
+  #pickMap(): void {
+    const others = MAPS.filter((m) => m.id !== this.state.mapId);
+    this.state.mapId = this.state.mapChoice === "random" ? (shuffled(others)[0] ?? MAPS[0]).id : this.state.mapChoice;
+  }
+
+  /** Připraví místnost na další bitvu. */
+  #newRound(): void {
+    this.match = null;
+    this.acks.clear();
+    this.early = false;
+    for (const [id, player] of [...this.state.players.entries()]) {
+      if (player.bot || !this.commands.has(id)) this.state.players.delete(id);
+      else player.ready = false;
+    }
+    if (this.state.round > 0 && this.state.mapChoice === "random") this.#pickMap();
+    this.state.seed = (Math.random() * 1e9) | 0;
+    this.state.matchState = "running";
+    this.state.winnerTeam = -1;
+    this.state.phase = "lobby";
+    this.state.wait = this.state.invite ? 0 : FILL_WAIT;
+    this.patchRate = 1000 / LOBBY_PATCH_HZ;
+    this.#publish();
+    this.#updateLobby();
+  }
+
   #remove(id: string): void {
     this.commands.delete(id);
+    this.said.delete(id);
     const tank = this.match?.byId.get(id);
     if (tank?.alive) {
       tank.alive = false;
       tank.hp = 0;
     }
-    if (this.state.phase === "lobby" && this.state.players.delete(id)) this.#updateLobby();
-  }
-
-  /** Rozdělí hráče střídavě do dvou týmů; plná místnost začne odpočítávat, po odchodu hráče se odpočet zruší. */
-  #updateLobby(): void {
-    let i = 0;
-    for (const player of this.state.players.values()) player.team = i++ % 2;
-    this.state.host = this.state.players.keys().next().value ?? "";
-    if (this.state.players.size >= this.state.size * 2) this.#countdown();
-    else {
-      this.countdownTimer?.clear();
-      this.countdownTimer = null;
-      this.state.countdown = 0;
+    if (this.state.phase === "lobby" && this.state.players.delete(id)) {
+      this.early = false;
+      this.#updateLobby();
     }
   }
 
-  #countdown(): void {
-    if (this.state.phase !== "lobby" || this.countdownTimer || this.state.players.size < MIN_PLAYERS) return;
-    this.state.countdown = START_WAIT;
-    this.countdownTimer = this.clock.setInterval(() => {
-      this.state.countdown = Math.max(0, this.state.countdown - 1);
+  /** Je kdo proti komu? */
+  #canStart(): boolean {
+    const humans = this.#humans();
+    if (!humans.length) return false;
+    return this.state.coop || this.state.bots || (humans.some((p) => p.team === 0) && humans.some((p) => p.team === 1));
+  }
+
+  /** Určí zakladatele a podle obsazení spustí nebo zruší odpočet. */
+  #updateLobby(): void {
+    const humans = this.#humans();
+    if (!humans.some((p) => p.id === this.state.host)) this.state.host = humans[0]?.id ?? "";
+    // plná místnost pozvaných čeká na zakladatele, rychlá hra se rozjede sama
+    const full = humans.length >= this.#capacity() && humans.every((p) => p.ready);
+    const go = this.#canStart() && (this.early || (full && !this.state.invite));
+    if (!go) this.state.countdown = 0;
+    else if (!this.state.countdown) this.state.countdown = START_WAIT;
+  }
+
+  /** Jednou za sekundu v čekárně */
+  #second(): void {
+    if (this.state.phase !== "lobby") return;
+    if (this.state.countdown > 0) {
+      this.state.countdown--;
       if (this.state.countdown === 0) this.#begin();
-    }, 1000);
+      return;
+    }
+    if (this.state.invite || !this.#humans().some((p) => p.ready)) return;
+    this.state.wait = Math.max(0, this.state.wait - 1);
+    if (this.state.wait === 0) {
+      this.early = true;
+      this.#updateLobby();
+    }
+  }
+
+  /** Hotová zpráva: nejvýš tři za pět sekund. Tanky řízené počítačem na ni reagují. */
+  #say(client: Client, k: number): void {
+    const from = this.match?.byId.get(client.sessionId);
+    if (this.state.phase !== "running" || !this.match || !from || !Number.isInteger(k) || k < 0 || k >= SAY_COUNT) return;
+    const now = Date.now();
+    const recent = (this.said.get(client.sessionId) ?? []).filter((t) => now - t < 5000);
+    if (recent.length >= 3) return;
+    this.said.set(client.sessionId, [...recent, now]);
+    if (from.alive && k === 0) this.match.rally("follow", from);
+    if (from.alive && k === 1) this.match.rally("attack", from);
+    if (from.alive && k === 2) this.match.rally("hold", from);
+    for (const other of this.clients) {
+      if (k >= SAY_TEAM || this.state.players.get(other.sessionId)?.team === from.team) other.send("say", { id: from.id, k });
+    }
+  }
+
+  /** Volná místa obsadí tanky řízené počítačem, podobně silné jako tanky hráčů. */
+  #addBots(): void {
+    const s = this.state;
+    const humans = this.#humans();
+    const tier = Math.round(humans.reduce((sum, p) => sum + getTank(p.tank).tier, 0) / humans.length);
+    const pool = shuffled(TREE.filter((t) => t.tier === tier && t.type !== "spg"));
+    const names = shuffled(NAMES.filter((name) => !humans.some((p) => p.name === name)));
+    let n = 0;
+    for (const team of [0, 1]) {
+      const fill = s.bots || (s.coop && team === 1);
+      if (!fill) continue;
+      for (let i = humans.filter((p) => p.team === team).length; i < s.size; i++, n++) {
+        const row = new TankState();
+        row.id = `bot${n}`;
+        row.bot = true;
+        row.team = team;
+        row.name = names[n % names.length] ?? `Bot ${n + 1}`;
+        row.tank = (pool[n % pool.length] ?? getTank("vosa")).id;
+        s.players.set(row.id, row);
+      }
+    }
   }
 
   #begin(): void {
     if (this.state.phase !== "lobby" || this.match) return;
-    this.countdownTimer?.clear();
-    this.countdownTimer = null;
-    this.lock();
-    const humans = [...this.state.players.values()].map((player) => ({
-      id: player.id,
-      tank: player.tank,
-      name: player.name,
-      team: player.team,
-    }));
-    const data = buildMapData(getMap(this.state.mapId));
+    if (!this.#canStart()) {
+      this.early = false;
+      this.#updateLobby();
+      return;
+    }
+    void this.lock();
+    this.#addBots();
+    const s = this.state;
+    const rows = [...s.players.values()];
+    const scale = DIFFICULTY[s.difficulty as keyof typeof DIFFICULTY].damage;
     this.match = new Match({
-      map: data,
-      humans,
+      map: buildMapData(getMap(s.mapId)),
+      humans: rows.filter((p) => !p.bot).map((p) => ({ id: p.id, tank: p.tank, name: p.name, team: p.team })),
+      // ve společné hře počítač na nižší obtížnosti ubírá méně, v boji týmů platí pro všechny stejná pravidla
+      crews: rows.filter((p) => p.bot).map((p) => ({ id: p.id, tank: p.tank, name: p.name, team: p.team, scale: s.coop && p.team === 1 ? scale : 1 })),
       enemies: 0,
       allies: 0,
       mode: "pvp",
-      seed: this.state.seed,
+      difficulty: s.difficulty,
+      seed: s.seed,
     });
-    this.state.phase = "running";
-    this.setMetadata({ size: this.state.size, mapId: this.state.mapId, phase: "running" });
+    s.round++;
+    s.phase = "running";
+    this.#publish();
     this.#sync();
+    this.acc = 0;
     this.patchRate = 1000 / PATCH_HZ;
     this.setTimestep((ms) => this.#tick(ms), 1000 / LOOP_HZ);
   }
@@ -209,7 +409,10 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     const events = this.match.drain();
     if (events.length) this.broadcast("events", { t: this.match.time, list: events.map((event) => packEvent(event as Record<string, unknown>)) });
     this.#sync();
-    if (this.match.state !== "running") this.state.phase = "ended";
+    if (this.match.state !== "running") {
+      this.state.phase = "ended";
+      this.clock.setTimeout(() => this.#newRound(), RESET_WAIT);
+    }
   }
 
   #sync(): void {
@@ -220,11 +423,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.state.winnerTeam = this.match.winnerTeam ?? -1;
 
     for (const tank of this.match.tanks) {
-      const row = this.state.players.get(tank.id) ?? new TankState();
-      row.id = tank.id;
-      row.name = tank.name;
-      row.tank = tank.config.id;
-      row.team = tank.team;
+      const row = this.state.players.get(tank.id);
+      if (!row) continue;
       row.x = tank.pos.x;
       row.y = tank.pos.y;
       row.z = tank.pos.z;
@@ -249,7 +449,6 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       const ack = this.acks.get(tank.id);
       row.ack = ack?.seq ?? 0;
       row.ackAge = ack?.age ?? 0;
-      this.state.players.set(tank.id, row);
     }
   }
 }

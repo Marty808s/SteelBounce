@@ -264,6 +264,30 @@ def bird(v):
         l = (.09, .05, .22)[v] * R.uniform(.7, 1.3); t = tt(l); u = t / l; f = base * (1 + (.22 * np.sin(np.pi * u * 1.4 + i) if v != 1 else .3 * (1 - u)) + R.uniform(-.06, .06)); ph = 2 * np.pi * np.cumsum(f) / SR; put(y, (np.sin(ph) + .12 * np.sin(2 * ph)) * np.sin(np.pi * u) ** 1.3 * (1 + .15 * R.standard_normal(len(t))), x, R.uniform(.4, 1)); x += l + R.uniform(.02, .09)
     return fade(norm(y), .001, .1)
 
+def zip_(v):
+    """Granát proletí kolem: ostré lupnutí rázové vlny a za ním klesající svist"""
+    L = .9; t = tt(L); at = .06; u = t - at; f = 700 + (3000, 2400, 3600)[v] * np.exp(-np.clip(u, 0, 9) / .1) * R.uniform(.9, 1.1); x = noise(L); y = sum(bp(x, q * .75, q * 1.35, 12) * np.exp(-((np.log2(f / q)) / .42) ** 2) for q in np.geomspace(500, 5200, 9))
+    y = norm(y * np.where(u < 0, np.exp(u / .012), np.exp(-u / .16))) * .75; c = burst(.05, 700, 11000, .0016, .0001); put(y, c, at - .001, .9); put(y, burst(.2, 70, 500, .03, .001), at, .5); a = np.clip(.5 + u * (3.2 if v % 2 else -3.2), .12, .88); return np.stack([fade(y * np.sqrt(1 - a), .002, .2), fade(y * np.sqrt(a), .002, .2)])
+def hull(v):
+    """Zásah vlastního tanku slyšený zevnitř: temná rána, dunění korby a drnčení vybavení"""
+    L = 1.6; t = tt(L); y = burst(L, 34, 190, .11, .0006) * 1.7 + burst(L, 300, 2600, .012, .0002) * .8; put(y, norm(chunk(62, 620, 24, .06, .2, .003)), 0, 1.5); y = sat(y, 2.1); y = np.stack([y, y]); p = np.max(np.abs(y))
+    y += scatter(L, [chunk(900, 4200, 8, .006, .03, .0008) for _ in range(12)], np.sort(R.exponential(.16, 26)) + .03, R.uniform(.05, .2, 26) * p, .5); return each(mix(y) * .6 + y * .4, lambda q: fade(q, .0002, .5))
+def sea(L=9.0):
+    """Klidné moře u nábřeží: pomalé převalování a drobné šplouchání o zeď"""
+    N = n_(L); t = np.arange(N) / N * 2 * np.pi; ch = []
+    for k in (0, 1):
+        g = np.clip(.42 + .34 * np.sin(t * 2 + k * 1.1) + .2 * np.sin(t * 3 + 2 + k), .08, 1) ** 1.6; y = norm(bp(R.standard_normal(N), 160, 900, 8, True)) * (.35 + g * .5) + norm(bp(R.standard_normal(N), 900, 4200, 8, True)) * g * .4
+        for _ in range(46): l = R.uniform(.05, .22); u = tt(l); f0 = R.uniform(320, 1100); x = np.sin(2 * np.pi * np.cumsum(f0 * (1 + .5 * u / l)) / SR) * np.sin(np.pi * u / l) ** 2 * np.exp(-u / l * 2) * R.uniform(.03, .16) + bp(noise(l), 500, 3500) * np.sin(np.pi * u / l) * .03; j = (R.integers(N) + np.arange(len(x))) % N; y[j] += x
+        ch.append(y)
+    return norm(np.stack(ch), .8)
+def gull(v):
+    """Racek: řada chraplavých, klesajících výkřiků"""
+    k = (5, 2, 3)[v]; L = (2.6, 1.7, 1.9)[v]; y = np.zeros(n_(L)); x = .04
+    for i in range(k):
+        l = ((.2, .55, .34)[v]) * R.uniform(.85, 1.2); u = tt(l) / l; f = (1180, 980, 1320)[v] * (1 + .42 * np.sin(np.pi * np.clip(u * 1.25, 0, 1)) - .28 * u) * R.uniform(.96, 1.04) * (1 + .012 * norm(lp(noise(l), 90))); ph = 2 * np.pi * np.cumsum(f) / SR
+        s = sum(np.sin(ph * q) * g for q, g in ((1, .5), (2, 1), (3, .7), (4, .32), (5, .16))) * (1 + .35 * norm(lp(noise(l), 260))) + .25 * norm(bp(noise(l), 1800, 5200)); put(y, s * np.clip(u / .08, 0, 1) * (1 - u) ** .7, x, R.uniform(.6, 1)); x += l + ((.1, .16, .12)[v]) * R.uniform(.7, 1.4)
+    y = eq(y, [(1, -40), (700, -12), (1500, 0), (3500, 0), (7000, -12), (20000, -40)]); return fade(norm(y), .001, .15)
+
 # ---------- hudba: vlastní skladba, žádné vzorky ----------
 def menu_music(L=48.0):
     """Pomalý pochod v d moll, 80 dob za minutu, 16 taktů. Kruhově složený, takže se bez švu opakuje."""
@@ -308,9 +332,9 @@ def menu_music(L=48.0):
 
 ONE = {**{f'shot-{k}{v}': (lambda s=s: cannon(s)) for k, s in (('s', .1), ('m', .42), ('l', .78), ('h', 1.0)) for v in (1, 2)}, 'shot-far1': lambda: cannon_far(.4), 'shot-far2': lambda: cannon_far(.9),
   'boom1': lambda: explosion(0), 'boom2': lambda: explosion(1), 'pen1': lambda: armor_hit('pen'), 'pen2': lambda: armor_hit('pen'), 'clang1': lambda: armor_hit('no'), 'clang2': lambda: armor_hit('no'), 'clang3': lambda: armor_hit('no'), 'rico1': ricochet, 'rico2': ricochet,
-  'dirt1': lambda: ground_hit(0), 'dirt2': lambda: ground_hit(1), 'wall1': lambda: wall_hit(0), 'wall2': lambda: wall_hit(1), 'collapse1': lambda: collapse(0), 'collapse2': lambda: collapse(1), **{f'tree{i}': (lambda i=i: tree(i)) for i in (1, 2, 3)}, 'wood1': lambda: wood(0), 'wood2': lambda: wood(1), 'metal1': lambda: metalcrash(0), 'metal2': lambda: metalcrash(1), 'glass': glasscrash, 'reload': lambda: reload(.5), 'repair': repair, 'click': lambda: click(False), 'start': lambda: click(True), 'won': lambda: music(True), 'lost': lambda: music(False), 'bird1': lambda: bird(0), 'bird2': lambda: bird(1), 'bird3': lambda: bird(2)}
+  'dirt1': lambda: ground_hit(0), 'dirt2': lambda: ground_hit(1), 'wall1': lambda: wall_hit(0), 'wall2': lambda: wall_hit(1), 'collapse1': lambda: collapse(0), 'collapse2': lambda: collapse(1), **{f'tree{i}': (lambda i=i: tree(i)) for i in (1, 2, 3)}, 'wood1': lambda: wood(0), 'wood2': lambda: wood(1), 'metal1': lambda: metalcrash(0), 'metal2': lambda: metalcrash(1), 'glass': glasscrash, 'reload': lambda: reload(.5), 'repair': repair, 'click': lambda: click(False), 'start': lambda: click(True), 'won': lambda: music(True), 'lost': lambda: music(False), 'bird1': lambda: bird(0), 'bird2': lambda: bird(1), 'bird3': lambda: bird(2), **{f'zip{i + 1}': (lambda i=i: zip_(i)) for i in range(3)}, 'hull1': lambda: hull(0), 'hull2': lambda: hull(1), **{f'gull{i + 1}': (lambda i=i: gull(i)) for i in range(3)}}
 LOOP = {**{f'{n}-{k}': (lambda q=q, c=c, n=n, sd=sd: engine(q, c, n != 'idle', sd)) for k, c, sd, v in (('a', 6, 3, (760, 1500, 2350)), ('b', 12, 5, (620, 1250, 2000))) for n, q in zip(('idle', 'mid', 'high'), v)},
-  'tracks-slow': lambda: tracks(2.6), 'tracks-fast': lambda: tracks(8.5), 'squeal': squeal, 'turret': turret, 'wind': lambda: wind(120, 520), 'wind-cold': lambda: wind(220, 900), 'rain': rain, 'night': night, 'menu-music': menu_music}
+  'tracks-slow': lambda: tracks(2.6), 'tracks-fast': lambda: tracks(8.5), 'squeal': squeal, 'turret': turret, 'wind': lambda: wind(120, 520), 'wind-cold': lambda: wind(220, 900), 'rain': rain, 'sea': sea, 'night': night, 'menu-music': menu_music}
 def save(name, x, loop):
     x = np.atleast_2d(np.asarray(x)); assert np.isfinite(x).all(), name; ch = len(x)
     if loop: x = np.concatenate([x[:, -n_(.1):], x, x[:, :n_(.1)]], 1)       # přesah: smyčka se pak vyřízne uvnitř, výplň MP3 nevadí

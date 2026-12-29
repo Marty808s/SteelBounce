@@ -36,6 +36,14 @@ export const OBJECTS = {
   crates: { pad: 0, w: 2.4, d: 2, boxes: [[0, 0, 2.2, 1.6, 1.4]], breakable: 2 },
   haybale: { pad: 0, w: 1.6, d: 1.6, circle: 0.8, h: 1.5, breakable: 2 },
   fence: { pad: 0, w: 6, d: 0.2, boxes: [[0, 0, 6, 0.2, 1.1]], breakable: 1 },
+  // přístav
+  quay: { pad: 0, w: 16, d: 2, boxes: [[0, 0.4, 16, 0.9, 0.42]] },
+  ship: { pad: 0, w: 11, d: 62, boxes: [[0, 1, 10.4, 54, 11], [0, 29, 6, 7, 11.6], [0, -19, 9, 11, 19]] },
+  crane: { pad: 0, w: 11, d: 9, boxes: [[-5, -4, 0.9, 0.9, 10], [5, -4, 0.9, 0.9, 10], [-5, 4, 0.9, 0.9, 10], [5, 4, 0.9, 0.9, 10], [0, 0, 11, 9, 15, 9.6]] },
+  stack: { pad: 0, w: 5.2, d: 6.2, boxes: [[0, 0, 5.1, 6.1, 5.2]] },
+  depot: { pad: 0, w: 14, d: 30, boxes: [[0, 0, 14, 30, 7.4]], collapse: { hp: 1100, mat: 'brick' } },
+  cistern: { pad: 0, w: 14, d: 14, circle: 6.8, h: 8.6 },
+  lighthouse: { pad: 0, w: 6, d: 6, circle: 2.6, h: 22 },
   wreck: { pad: 0, w: 2.8, d: 5.4, boxes: [[0, 0, 2.6, 5, 1.7]] },
 };
 
@@ -51,7 +59,7 @@ export function addColliders(collision, o, y) {
   const base = { breakable: def.breakable || def.pieces || 0, hp: def.hp || 1, ref: o.index, type: o.type };
   if (def.collapse) o.hp = def.collapse.hp;
   if (def.circle) collision.add({ ...base, part: 0, kind: 'circle', x: o.x, z: o.z, r: def.circle, y0: y - 1, y1: y + def.h });
-  addBoxes(collision, o, y, def.boxes || [], base);
+  addBoxes(collision, o, o.top ?? y, def.boxes || [], base);
 }
 /** Budova se zřítí: zmizí její kolize a zůstanou jen nízké zbytky stěn, které jdou prorazit. */
 export function collapseObject(collision, o) {
