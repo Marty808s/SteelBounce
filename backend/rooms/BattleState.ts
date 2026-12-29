@@ -31,6 +31,10 @@ export const TankState = schema({
   /** Strana přetrženého pásu a čekání na další okamžitou opravu */
   side: t.number().default(1),
   cooldown: t.number().default(0),
+  /** Tabulka hráčů: zničené tanky, způsobené poškození a odezva v milisekundách (0 = zatím nezměřená) */
+  kills: t.number().default(0),
+  damage: t.number().default(0),
+  ping: t.number().default(0),
   /** Poslední přijatý povel hráče a jak dlouho už podle něj server počítá */
   ack: t.number().default(0),
   ackAge: t.number().default(0),

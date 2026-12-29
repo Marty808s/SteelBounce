@@ -27,7 +27,7 @@ export class AudioSystem {
   }
   /** Dozvuk krajiny společný pro všechny rány; ve městě krátký a hustý odraz od domů, sníh zvuk pohltí */
   space(kind) {
-    if (!this.ctx) return; const c = this.ctx, [dec, echo, dark] = { mesto: [0.5, 26, 0.45], zima: [0.55, 7, 0.82], pevnost: [0.95, 16, 0.6], pristav: [0.75, 20, 0.55] }[kind] || [0.8, 11, 0.7], n = c.sampleRate * dec * 3 | 0, b = c.createBuffer(2, n, c.sampleRate);
+    if (!this.ctx) return; const c = this.ctx, [dec, echo, dark] = { mesto: [0.5, 26, 0.45], zima: [0.55, 7, 0.82], pevnost: [0.95, 16, 0.6], pristav: [0.75, 20, 0.55], hvozd: [0.7, 34, 0.76] }[kind] || [0.8, 11, 0.7], n = c.sampleRate * dec * 3 | 0, b = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch), hits = Array.from({ length: echo }, () => [(0.015 + Math.random() ** 1.7 * dec * 1.6) * c.sampleRate, 90 + Math.random() * 500]); let y = 0;
       for (let i = 0; i < n; i++) { const t = i / n; y += ((Math.random() * 2 - 1) - y) * (1 - dark) * (1 - t * 0.85); d[i] = y * Math.exp(-t * 6) * 0.25; } // čím později, tím temnější
@@ -135,7 +135,7 @@ export class AudioSystem {
     if (!this.ctx) return; this.stopAmbient(); this.space(map); const t = this.ctx.currentTime, cold = map === 'zima';
     const add = (name, g) => { const q = this.#loop(name, this.loops); if (q) { q.g.gain.setTargetAtTime(g / RUN, t, 0.8); this.amb.push(q); } }; this.amb = [];
     add(cold || cond === 'storm' ? 'wind-cold' : 'wind', cond === 'storm' ? (fall === 'rain' ? 0.16 : 0.42) : map === 'udoli' ? 0.07 : 0.1); if (fall === 'rain') add('rain', 0.3); if (cond === 'night' && !cold) add('night', map === 'pevnost' ? 0.035 : 0.06); if (map === 'pristav') add('sea', cond === 'storm' ? 0.3 : 0.17);
-    const call = { udoli: 'bird', pristav: 'gull' }[map]; if (call && (cond === 'clear' || cond === 'dusk')) this.birds = setInterval(() => { if (this.ctx.state !== 'running' || Math.random() < 0.6 || !this.lp) return; const a = Math.random() * 6.28, r = 22 + Math.random() * 45; this.#play(call, { pos: { x: this.lp.x + Math.sin(a) * r, y: this.lp.y, z: this.lp.z + Math.cos(a) * r }, ref: 20, g: 0.13, vary: 0.12 }); }, 2600);
+    const call = { udoli: 'bird', hvozd: 'bird', pristav: 'gull' }[map]; if (call && (cond === 'clear' || cond === 'dusk')) this.birds = setInterval(() => { if (this.ctx.state !== 'running' || Math.random() < 0.6 || !this.lp) return; const a = Math.random() * 6.28, r = 22 + Math.random() * 45; this.#play(call, { pos: { x: this.lp.x + Math.sin(a) * r, y: this.lp.y, z: this.lp.z + Math.cos(a) * r }, ref: 20, g: 0.13, vary: 0.12 }); }, 2600);
   }
   thunder() { this.#play('shot-far', { g: 0.75, rate: 0.42, vary: 0.15, t: 0.6 + Math.random() * 2, wet: 0.8 }); }
   stopAmbient() { for (const q of this.amb || []) q.s.stop(); this.amb = null; clearInterval(this.birds); }

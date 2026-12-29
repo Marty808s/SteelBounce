@@ -52,6 +52,7 @@ export class OnlineSession {
   static async connect({ name, tank, size = 1, code = null, invite = null }) {
     const client = new Client(SERVER_URL), me = { name, tank };
     const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size }));
+    room.onMessage('ping', () => room.send('pong')); // server si měří odezvu
     if (!room.state?.players) await new Promise((resolve) => room.onStateChange.once(resolve));
     return room;
   }
@@ -105,7 +106,7 @@ export class OnlineSession {
 
   #onPatch() {
     const state = this.room.state; if (!state?.players || this.closed || state.phase === 'lobby' || (this.round ??= state.round) !== state.round) return;
-    const rows = new Map(); for (const p of state.players.values()) rows.set(p.id, copyRow(p));
+    const rows = new Map(); for (const p of state.players.values()) { rows.set(p.id, copyRow(p)); const t = this.match.byId.get(p.id); if (t) t.net = { kills: p.kills, damage: p.damage, ping: p.bot ? null : p.ping }; }
     this.sync.snapshot({ t: state.time, state: state.phase === 'ended' && state.matchState === 'running' ? 'draw' : state.matchState, reason: state.reason, winner: state.winnerTeam, rows }, performance.now() / 1000);
   }
 

@@ -14,6 +14,30 @@ let cloudTex;
 const clouds = () => cloudTex ||= (() => { const n = 256, N = new Noise2D(21), d = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) d[j * n + i] = clamp((N.fbm(i / n * 4, j / n * 4, 5, 4) * 0.9 + 0.5) * 255, 0, 255); const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; })();
 const WORLD = `uniform mat4 uIVP; uniform vec3 uCam; vec3 wp(vec2 u,float d){ vec4 p=uIVP*vec4(vec3(u,d)*2.-1.,1.); return p.xyz/p.w; }`;
 
+const SHARPEN = `{ // doostření: zvýrazní drobnosti, ale nepřekročí okolní jas, takže kolem hran nejsou lemy
+          vec2 px=1./vec2(textureSize(tC,0)); vec3 m=sq(c), a=sq(texture2D(tC,vU+vec2(px.x,0.)).rgb), b=sq(texture2D(tC,vU-vec2(px.x,0.)).rgb), d=sq(texture2D(tC,vU+vec2(0.,px.y)).rgb), e=sq(texture2D(tC,vU-vec2(0.,px.y)).rgb);
+          vec3 lo=min(m,min(min(a,b),min(d,e))), hi=max(m,max(max(a,b),max(d,e))); m=clamp(m+(m-(a+b+d+e)*.25)*.75,lo,hi); c=m/max(1.-m,1e-3); }`;
+
+/** Střední kvalita: jen doostření, bez stínů v koutech a záře */
+export class Sharp {
+  constructor(renderer) {
+    this.lite = true; this.ultra = false; this.scale = 1; this.maxScale = 1; this.r = renderer; this.size = new THREE.Vector2(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { tC: { value: this.main.texture } }, vertexShader: vert, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vU; uniform sampler2D tC; vec3 sq(vec3 c){ return c/(1.+c); }
+      void main(){ vec3 c=min(texture2D(tC,vU).rgb,vec3(24.)); ${SHARPEN} gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q);
+  }
+  render(scene, camera) {
+    const r = this.r, s = r.getDrawingBufferSize(this.size); if (this.scale !== 1) s.multiplyScalar(this.scale).floor(); if (this.main.width !== s.x || this.main.height !== s.y) this.main.setSize(s.x, s.y);
+    r.setRenderTarget(this.main); r.render(scene, camera); this.info = { calls: r.info.render.calls, triangles: r.info.render.triangles };
+    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.setRenderTarget(null); r.render(this.scene, this.cam); r.shadowMap.autoUpdate = sh;
+  }
+  dispose() { this.main.dispose(); this.mat.dispose(); }
+}
+
 export class Post {
   constructor(renderer, ultra = false) {
     this.ultra = ultra; this.scale = 1;
@@ -34,9 +58,7 @@ export class Post {
     this.mOut = new THREE.ShaderMaterial({ uniforms: { tC: { value: this.main.texture }, tA: { value: this.ao2.texture } }, vertexShader: vert, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vU; uniform sampler2D tC,tA;
       vec3 sq(vec3 c){ return c/(1.+c); }
       void main(){ vec3 c=texture2D(tC,vU).rgb;
-        { // doostření: zvýrazní drobnosti, ale nepřekročí okolní jas, takže kolem hran nejsou lemy
-          vec2 px=1./vec2(textureSize(tC,0)); vec3 m=sq(c), a=sq(texture2D(tC,vU+vec2(px.x,0.)).rgb), b=sq(texture2D(tC,vU-vec2(px.x,0.)).rgb), d=sq(texture2D(tC,vU+vec2(0.,px.y)).rgb), e=sq(texture2D(tC,vU-vec2(0.,px.y)).rgb);
-          vec3 lo=min(m,min(min(a,b),min(d,e))), hi=max(m,max(max(a,b),max(d,e))); m=clamp(m+(m-(a+b+d+e)*.25)*.75,lo,hi); c=m/max(1.-m,1e-3); }
+        ${SHARPEN}
         ${'float gy=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(gy),c,1.1),0.); c=mix(c,c*c*(3.-2.*min(c,vec3(1.))),.12*step(gy,1.)); c*=1.+.16*exp(-gy*9.);'} float q=length(vU-.5); c*=1.-smoothstep(.45,.95,q)*.28; gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

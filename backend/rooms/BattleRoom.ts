@@ -98,6 +98,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   commands = new Map<string, ReturnType<typeof makeCommand>>();
   acks = new Map<string, { seq: number; age: number }>();
   said = new Map<string, number[]>();
+  /** Odeslaná měření odezvy: hráč → čas odeslání */
+  pings = new Map<string, number>();
   acc = 0;
   /** Zakladatel nechce čekat na zbylé hráče */
   early = false;
@@ -134,6 +136,14 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       player.ready = true;
       if (this.state.phase === "lobby") this.#updateLobby();
     },
+    pong: (client: Client) => {
+      const sent = this.pings.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (sent === undefined || !player) return;
+      this.pings.delete(client.sessionId);
+      const ms = clamp(performance.now() - sent, 1, 999);
+      player.ping = Math.round(player.ping ? player.ping * 0.6 + ms * 0.4 : ms);
+    },
     say: (client: Client, raw: unknown) => this.#say(client, Number(raw)),
     cmd: (client: Client, message: CommandMessage) => {
       if (this.state.phase !== "running" || !this.match) return;
@@ -161,6 +171,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.#newRound();
     if (this.state.invite) this.setPrivate(true);
     this.clock.setInterval(() => this.#second(), 1000);
+    this.clock.setInterval(() => this.#ping(), 2000);
   }
 
   onDispose(): void {
@@ -279,6 +290,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   }
 
   #remove(id: string): void {
+    this.pings.delete(id);
     this.commands.delete(id);
     this.said.delete(id);
     const tank = this.match?.byId.get(id);
@@ -308,6 +320,17 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     const go = this.#canStart() && (this.early || (full && !this.state.invite));
     if (!go) this.state.countdown = 0;
     else if (!this.state.countdown) this.state.countdown = START_WAIT;
+  }
+
+  /** Změří odezvu hráčů. Komu minulé měření ještě nedorazilo, tomu se nové neposílá, dokud nevyprší. */
+  #ping(): void {
+    const now = performance.now();
+    for (const client of this.clients) {
+      const sent = this.pings.get(client.sessionId);
+      if (sent !== undefined && now - sent < 5000) continue;
+      this.pings.set(client.sessionId, now);
+      client.send("ping");
+    }
   }
 
   /** Jednou za sekundu v čekárně */
@@ -446,6 +469,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       row.gun = tank.modules.gun;
       row.side = tank.brokenSide;
       row.cooldown = tank.repairCooldown;
+      row.kills = tank.stats.kills;
+      row.damage = Math.round(tank.stats.damage);
       const ack = this.acks.get(tank.id);
       row.ack = ack?.seq ?? 0;
       row.ackAge = ack?.age ?? 0;

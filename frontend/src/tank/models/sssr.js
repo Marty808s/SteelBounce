@@ -1,7 +1,7 @@
 // Sovětské tanky: šikmé trupy, lité kopule, velká kola, vnější sudy a zábradlí pro pěchotu.
 import * as THREE from 'three';
 import { box, cyl, ring, prism, loft, at, mirror, scalePts, superellipse, C } from '../kit.js';
-import { gear, fenders, mgBall, brake, breech } from './shared.js';
+import { gear, fenders, mgBall, brake, breech, lock } from './shared.js';
 import { walls } from './nemecko.js';
 const H = 'hull', T = 'turret', G = 'gun';
 const R = (y, a, b, n, oz = 0) => ({ y, pts: superellipse(a, b, n, 34, oz) });
@@ -96,7 +96,7 @@ export const grom = { paint: { seed: 481, style: 'blob', colors: GREEN, mud: MUD
 export const vulkan = { paint: { seed: 491, style: 'blob', colors: ['#4a5733', '#5a5a38', '#445130'], mud: MUD }, build(k) {
   k.paint(H, prism([[2.85, 0.44], [3.45, 0.9], [2.4, 1.44], [-0.3, 1.44], [-0.4, 1.2], [-3.2, 1.2], [-3.4, 0.95], [-3.05, 0.46]], 2.15, 0.03)); slopedSide(k, 1.05, 1.35, 1.66, 1.0, 1.43, 3.0, 2.4, -0.4, -0.3); fenders(k, 1.4, 1.0, 0.6, -3.25, 3.0, 0.45);
   k.both((s) => { k.paint(H, at(box(0.5, 0.24, 2.6, 0.03), s * 1.4, 1.14, -1.85)); k.metal(H, at(box(0.36, 0.05, 1.7, 0.01), s * 1.4, 1.5, -1.9), C.wood); k.rail(H, [[s * 1.6, 1.26, -1.0], [s * 1.62, 1.85, -1.05], [s * 1.62, 1.85, -2.75], [s * 1.6, 1.26, -2.8]], 0.018); k.hook(H, s * 0.75, 0.76, 3.22); k.metal(H, at(box(0.1, 0.1, 1.05), s * 0.8, 0.82, -3.7, 26), C.steel); k.metal(H, at(cyl(0.05, 0.05, 0.9, 'z', 10), s * 0.8, 1.04, -3.6, 40), C.steel); k.exhaust(H, s * 1.55, 1.3, 0.2, 0.6, 0.1); }); k.paint(H, at(box(2.4, 0.62, 0.08, 0.02), 0, 0.6, -4.15, 14)); for (let i = 0; i < 6; i++) k.metal(H, at(box(0.09, 0.2, 0.05, 0.01), -1.0 + i * 0.4, 0.24, -4.24, 14), C.steel);
-  k.hatch(H, 0.55, 1.43, 1.95, 0.24); k.hatch(H, -0.55, 1.43, 1.95, 0.24); k.periscope(H, 0.55, 1.42, 2.3); k.headlight(H, 0.95, 1.36, 2.55, 0.1); k.grille(H, 0, 1.46, 0.7, 1.5, 1.2, 12); k.metal(H, at(box(0.14, 0.75, 0.14), 0, 1.8, 2.05), C.steel); k.metal(H, at(ring(0.2, 0.045, 'z'), 0, 2.24, 2.05), C.steel); k.antenna(H, -1.2, 1.4, 1.2, 1.9); k.decal(H, 1.52, 1.22, 1.4, 90, 34, 0.36); k.decal(H, -1.52, 1.22, 1.4, -90, 34, 0.36); k.metal(H, at(cyl(0.13, 0.13, 0.95, 'z', 12), 0.42, 1.36, -2.9), '#4c4a3a'); k.metal(H, at(cyl(0.13, 0.13, 0.95, 'z', 12), 0.12, 1.36, -2.9), '#4c4a3a');
+  k.hatch(H, 0.55, 1.43, 1.95, 0.24); k.hatch(H, -0.55, 1.43, 1.95, 0.24); k.periscope(H, 0.55, 1.42, 2.3); k.headlight(H, 0.95, 1.36, 2.55, 0.1); k.grille(H, 0, 1.46, 0.7, 1.5, 1.2, 12); lock(k, 1.42, 1.45, 0.6, 0.2); k.antenna(H, -1.2, 1.4, 1.2, 1.9); k.decal(H, 1.52, 1.22, 1.4, 90, 34, 0.36); k.decal(H, -1.52, 1.22, 1.4, -90, 34, 0.36); k.metal(H, at(cyl(0.13, 0.13, 0.95, 'z', 12), 0.42, 1.36, -2.9), '#4c4a3a'); k.metal(H, at(cyl(0.13, 0.13, 0.95, 'z', 12), 0.12, 1.36, -2.9), '#4c4a3a');
   k.metal(T, at(cyl(0.75, 0.9, 0.3, 'y', 26), 0, -0.06, 0), C.steel); k.both((s) => k.paint(T, at(prism([[-0.75, 0], [0.55, 0], [0.3, 0.72], [-0.25, 0.78]], 0.12, 0.02), s * 0.46, 0.06, 0))); k.metal(T, at(box(0.36, 0.05, 0.36, 0.01), 0.82, 0.36, -0.4), C.steel); k.metal(T, at(box(0.36, 0.4, 0.05, 0.01), 0.82, 0.55, -0.58), C.steel);
   k.paint(G, at(box(0.66, 0.4, 1.7, 0.05), 0, -0.1, 0.3)); breech(k, 0.23, 1.3); k.barrel([[0.9, 0.21], [2.0, 0.195], [2.0, 0.17], [4.38, 0.145]]); k.barrel([[4.2, 0.175], [4.39, 0.175]]); k.bore(4.39, 0.1);
   return gear({ x: 1.4, w: 0.58, p: 0.155, road: [0.31, [2.3, 1.6, 0.9, 0.2, -0.5, -1.2, -1.9, -2.55], 'double'], drive: [0.34, 0.68, 2.85], idler: [0.28, 0.46, -3.02], ret: [0.1, 0.86, [1.9, 0.6, -0.7, -1.9]] });

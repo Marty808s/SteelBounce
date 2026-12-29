@@ -1,7 +1,7 @@
 // Americké tanky: velké odlitky, vysoké korby, vozíky s dvojicemi kol, kulomet na střeše a bílá hvězda.
 import * as THREE from 'three';
 import { box, cyl, ring, prism, loft, at, mirror, scalePts, superellipse, C } from '../kit.js';
-import { gear, fenders, mgBall, brake, breech } from './shared.js';
+import { gear, fenders, mgBall, brake, breech, lock, shield } from './shared.js';
 import { walls } from './nemecko.js';
 const H = 'hull', T = 'turret', G = 'gun';
 const R = (y, a, b, n, oz = 0) => ({ y, pts: superellipse(a, b, n, 34, oz) });
@@ -78,18 +78,19 @@ export const viper = { paint: { seed: 671, style: 'blob', colors: ['#5d5b38', '#
 
 export const thunder = { paint: { seed: 681, style: 'blob', colors: OLIVE, mud: MUD }, build(k) {
   k.paint(H, prism([[2.1, 0.42], [2.55, 0.72], [2.35, 1.0], [1.3, 1.22], [-2.55, 1.16], [-2.7, 0.8], [-2.4, 0.42]], 1.7, 0.03)); k.paint(H, at(cyl(0.4, 0.4, 1.66, 'x', 24), 0, 0.72, 2.12)); bogie(k, 1.42, [1.35, 0, -1.35]); fenders(k, 1.2, 0.98, 0.42, -2.6, 2.25); k.paint(H, at(box(2.4, 0.04, 2.9, 0.01), 0, 1.2, -0.85));
-  walls(k, [[-0.95, 1.2], [-1.3, 0.75], [-1.32, -2.2], [1.32, -2.2], [1.3, 0.75], [0.95, 1.2], [-0.95, 1.2]], 1.05, 1.95, 0.05);
+  walls(k, [[-0.95, 1.2], [-1.3, 0.75], [-1.32, -2.2], [1.32, -2.2], [1.3, 0.75], [0.95, 1.2]], 1.05, 1.95, 0.05); k.paint(H, at(box(1.92, 0.46, 0.05, 0.01), 0, 1.28, 1.17, -3)); // vpředu nízká stěna, nad ní výřez pro dělo
+  
   // kruhová kazatelna s kulometem
   k.paint(H, at(cyl(0.46, 0.46, 1.25, 'y', 26, true), -0.95, 1.85, 0.55)); k.metal(H, at(ring(0.47, 0.035, 'y', 26), -0.95, 2.48, 0.55)); k.mg(H, -0.95, 2.72, 0.75, 1.1); lights(k, 0.85, 1.2, 1.75); k.hatch(H, 0.5, 1.2, 1.38, 0.2, { tilt: 10 }); k.both((s) => { k.hook(H, s * 0.6, 0.52, 2.44); k.metal(H, at(box(0.36, 0.42, 0.9, 0.02), s * 1.0, 1.42, -1.55), C.wood); k.jerrycan(H, s * 0.9, 1.0, -2.72); }); for (let i = 0; i < 4; i++) k.metal(H, at(cyl(0.08, 0.08, 0.7, 'y', 10), -0.3 + i * 0.2, 1.55, -1.95), C.brass); k.antenna(H, 1.15, 1.9, -1.9, 1.7); k.decal(H, 1.335, 1.5, -0.4, 90, 2, 0.5, 'star'); k.decal(H, -1.335, 1.5, -0.6, -90, 2, 0.5, 'star'); k.decal(H, 1.335, 1.5, -1.4, 90, 2, 0.32); k.decal(H, -1.335, 1.5, -1.6, -90, 2, 0.32);
-  k.metal(T, at(cyl(0.45, 0.55, 0.3, 'y', 18), 0, -0.12, 0), C.steel); k.both((s) => k.metal(T, at(box(0.07, 0.5, 0.6, 0.02), s * 0.3, 0.26, 0.1), C.steel)); k.paint(T, at(box(1.0, 0.55, 0.04, 0.01), 0, 0.42, 0.75, -10));
-  k.paint(G, at(box(0.46, 0.3, 1.0, 0.04), 0, -0.05, 0.15)); breech(k, 0.15, 0.85); k.barrel([[0.5, 0.13], [1.0, 0.12], [1.0, 0.1], [1.99, 0.092]]); k.barrel([[1.9, 0.105], [1.99, 0.105]]); k.bore(1.99, 0.06);
+  k.metal(T, at(cyl(0.45, 0.55, 0.3, 'y', 18), 0, -0.12, 0), C.steel); k.both((s) => k.metal(T, at(box(0.07, 0.5, 0.6, 0.02), s * 0.3, 0.26, 0.1), C.steel)); shield(k, 0.62, 0.2, 0.12, 0.92, 0.78, -8);
+  k.paint(G, at(box(0.36, 0.3, 1.0, 0.04), 0, -0.05, 0.15)); k.paint(G, at(cyl(0.24, 0.24, 0.37, 'x', 22), 0, 0, 0.1)); breech(k, 0.15, 0.85); k.barrel([[0.5, 0.13], [1.0, 0.12], [1.0, 0.1], [1.99, 0.092]]); k.barrel([[1.9, 0.105], [1.99, 0.105]]); k.bore(1.99, 0.06);
   return gear({ x: 1.18, w: 0.42, p: 0.145, road: [0.26, [1.68, 1.02, 0.33, -0.33, -1.02, -1.68], 'spoke'], drive: [0.33, 0.72, 2.14], idler: [0.29, 0.56, -2.3], ret: [0.09, 0.9, [1.35, 0, -1.35]] });
 } };
 
 export const avalanche = { paint: { seed: 691, style: 'blob', colors: OLIVE, mud: MUD }, build(k) {
   k.paint(H, prism([[2.8, 0.44], [3.35, 0.78], [3.1, 1.1], [2.1, 1.44], [-0.1, 1.48], [-0.2, 1.22], [-3.2, 1.22], [-3.4, 0.9], [-3.1, 0.46]], 1.95, 0.04)); k.paint(H, at(cyl(0.42, 0.42, 1.9, 'x', 24), 0, 0.76, 2.92)); bogie(k, 1.62, [2.0, 0.65, -0.7, -2.05]); fenders(k, 1.32, 1.04, 0.54, -3.2, 3.0);
   k.both((s) => { k.paint(H, at(box(0.5, 0.36, 2.2, 0.05), s * 1.3, 1.24, 1.0)); k.metal(H, at(box(0.3, 0.05, 2.2, 0.01), s * 1.32, 1.5, -1.9), C.wood); k.metal(H, at(box(0.06, 0.5, 2.3, 0.01), s * 1.52, 1.4, -1.9), C.steel); k.hook(H, s * 0.7, 0.56, 3.22); for (let i = 0; i < 3; i++) k.metal(H, at(cyl(0.11, 0.11, 0.6, 'y', 12), s * 1.0, 1.52, -2.3 - i * 0.28), '#5a5a40'); k.metal(H, at(box(0.09, 0.09, 1.1), s * 0.75, 0.86, -3.72, 24), C.steel); }); k.paint(H, at(box(2.3, 0.55, 0.07, 0.02), 0, 0.62, -4.2, 12)); for (let i = 0; i < 5; i++) k.paint(H, at(prism([[-0.02, -0.22], [0.02, -0.22], [0.12, 0.25], [-0.02, 0.25]], 0.04, 0), -0.9 + i * 0.45, 0.62, -4.2));
-  k.hatch(H, 0.55, 1.46, 1.35, 0.23); k.hatch(H, -0.55, 1.46, 1.35, 0.23); k.periscope(H, 0.55, 1.44, 1.72); lights(k, 0.95, 1.36, 2.42); k.grille(H, 0, 1.5, 0.45, 1.5, 0.9, 10); k.metal(H, at(box(0.12, 0.6, 0.12), 0, 1.72, 1.9), C.steel); k.metal(H, at(ring(0.18, 0.04, 'z'), 0, 2.08, 1.9), C.steel); k.antenna(H, 1.2, 1.4, 0.3, 1.9); k.decal(H, 1.56, 1.24, 1.0, 90, 0, 0.36, 'star'); k.decal(H, -1.56, 1.24, 1.0, -90, 0, 0.36, 'star'); k.decal(H, 1.56, 1.42, -1.6, 90, 0, 0.34); k.decal(H, -1.56, 1.42, -1.6, -90, 0, 0.34);
+  k.hatch(H, 0.55, 1.46, 1.35, 0.23); k.hatch(H, -0.55, 1.46, 1.35, 0.23); k.periscope(H, 0.55, 1.44, 1.72); lights(k, 0.95, 1.36, 2.42); k.grille(H, 0, 1.5, 0.45, 1.5, 0.9, 10); lock(k, 1.44, 1.15, 0.55, 0.18, 1); k.antenna(H, 1.2, 1.4, 0.3, 1.9); k.decal(H, 1.56, 1.24, 1.0, 90, 0, 0.36, 'star'); k.decal(H, -1.56, 1.24, 1.0, -90, 0, 0.36, 'star'); k.decal(H, 1.56, 1.42, -1.6, 90, 0, 0.34); k.decal(H, -1.56, 1.42, -1.6, -90, 0, 0.34);
   k.metal(T, at(cyl(0.7, 0.85, 0.3, 'y', 24), 0, -0.06, 0), C.steel); k.both((s) => { k.paint(T, at(prism([[-0.6, 0], [0.5, 0], [0.25, 0.82], [-0.2, 0.85]], 0.11, 0.02), s * 0.44, 0.02, 0)); k.paint(T, at(cyl(0.09, 0.09, 0.9, 'z', 12), s * 0.44, 0.72, 0.45, -28)); k.metal(T, at(ring(0.14, 0.015, 'x'), s * 0.56, 0.5, -0.25), C.steel); });
   k.paint(G, at(box(0.56, 0.36, 1.5, 0.05), 0, -0.1, 0.25)); breech(k, 0.21, 1.2); k.barrel([[0.8, 0.18], [1.9, 0.165], [1.9, 0.14], [4.0, 0.118]]); k.barrel([[3.95, 0.15], [4.29, 0.15]]); k.bore(4.29, 0.08);
   return gear({ x: 1.32, w: 0.52, p: 0.15, road: [0.27, [2.33, 1.67, 0.98, 0.32, -0.37, -1.03, -1.72, -2.38], 'spoke'], drive: [0.34, 0.74, 2.95], idler: [0.3, 0.58, -2.98], ret: [0.09, 0.94, [2.0, 0.65, -0.7, -2.05]] });

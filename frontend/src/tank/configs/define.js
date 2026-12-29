@@ -23,7 +23,7 @@ export function define({ id, nation, type, tier, parent, price, name, desc, dims
     turret: { pivot: [0, turret[0], turret[1]], traverse: turret[2], ...(turret[3] ? { limit: turret[3] } : {}) },
     gun: {
       pivot: [0, gun[0], gun[1]], length: gun[2], dispersion: gun[3], aimTime: T.aim, moveSpread: T.move, turnSpread: T.turn, reload: gun[4], damage: gun[5], penetration: gun[6], velocity: gun[7],
-      elevation: spg ? 0.35 : 0.5, minPitch: elev[0], maxPitch: spg ? 1.25 : elev[1], ...(spg ? { arc: 0.9, gravity: 24, maxRange: 420, splash: 5 + tier * 1.4 } : {}),
+      elevation: spg ? 0.35 : 0.5, minPitch: spg ? Math.max(elev[0], -0.05) : elev[0], maxPitch: spg ? 1.25 : elev[1], ...(spg ? { arc: 0.9, gravity: 24, maxRange: 420, splash: 5 + tier * 1.4 } : {}),
     },
     armor: { hull: { front: armor[0], side: armor[1], rear: armor[2] }, turret: { front: armor[3], side: armor[4], rear: armor[5] } },
     hitbox: { hull: { w: W - 0.1, h: turret[0] - 0.32, l: L - 0.2, y: (turret[0] + 0.3) / 2 }, turret: { w: box[0], h: box[1], l: box[2], y: turret[0] + box[1] / 2, z: box[3] || 0 } },

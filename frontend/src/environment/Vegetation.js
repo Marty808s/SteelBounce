@@ -28,6 +28,11 @@ const leafTex = {
     const twigs = []; for (let i = 0; i < 15; i++) { const a = i / 15 * 6.28 + r() * 0.35, l = 120 + r() * 118; twigs.push([a, l]); g.strokeStyle = '#4c3d2b'; g.lineWidth = 4; g.beginPath(); g.moveTo(256, 256); g.quadraticCurveTo(256 + Math.cos(a + 0.2) * l * 0.5, 256 + Math.sin(a + 0.2) * l * 0.5, 256 + Math.cos(a) * l, 256 + Math.sin(a) * l); g.stroke(); }
     for (let layer = 0; layer < 3; layer++) for (const [a, l] of twigs) for (let t = 0.12; t < 1.02; t += 0.05) for (const s of [-1, 1]) { if (r() < 0.12) continue; const q = a + 0.2 * (1 - t), x = 256 + Math.cos(q) * l * t + (r() - 0.5) * 26, y = 256 + Math.sin(q) * l * t + (r() - 0.5) * 26; leaf(x, y, a + s * (0.5 + r() * 0.8), 14 + r() * 12, 0.68 + layer * 0.13 + r() * 0.24); }
   }),
+  /** Chomáče borového jehličí */
+  borovice: () => canvasTexture(256, 256, (g) => {
+    const r = makeRng(41); g.lineCap = 'round'; const tuft = (x, y, s, k) => { for (let i = 0; i < 46; i++) { const a = r() * 6.283, l = s * (0.6 + r() * 0.45), c = (74 + r() * 56) * k; g.strokeStyle = `rgb(${c * 0.72},${c * 0.95},${c * 0.6})`; g.lineWidth = 2.1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.92); g.stroke(); } };
+    const P = []; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + r() * 0.4, l = 52 + r() * 44, x = 128 + Math.cos(a) * l, y = 128 + Math.sin(a) * l; g.strokeStyle = '#6b4a32'; g.lineWidth = 4; g.beginPath(); g.moveTo(128, 128); g.lineTo(x, y); g.stroke(); P.push([x, y], [128 + (x - 128) * 0.55, 128 + (y - 128) * 0.55]); } P.forEach(([x, y], i) => tuft(x, y, 27, 0.78 + (i % 3) * 0.16)); tuft(128, 128, 30, 1);
+  }),
   palma: () => canvasTexture(128, 256, (g) => {
     const r = makeRng(3); g.strokeStyle = '#8a7a48'; g.lineWidth = 5; g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 250); g.stroke();
     for (let y = 6; y < 246; y += 4) for (const s of [-1, 1]) { const l = 58 * Math.sin(Math.min(1, (y + 14) / 90) * 1.57) * (1 - (y / 256) ** 4 * 0.6), c = 95 + r() * 50; g.strokeStyle = `rgb(${c * 0.75},${c * 0.92},${c * 0.42})`; g.lineWidth = 3.2; g.beginPath(); g.moveTo(64, y); g.lineTo(64 + s * l, y + 20 + r() * 8); g.stroke(); }
@@ -75,6 +80,17 @@ const SPECIES = {
     }
     const leaf = puff(mergeGeometries(L), 0, 3.5, 0, 0.45), P = leaf.attributes.position, col = new Float32Array(P.count * 3); // u kmene je tma
     for (let i = 0; i < P.count; i++) { const R = 3.2 * Math.max(0.12, 1 - (P.getY(i) - 0.6) / 9.6), v = 0.38 + 0.78 * Math.min(1, Math.hypot(P.getX(i), P.getZ(i)) / R); col.fill(v, i * 3, i * 3 + 3); }
+    leaf.setAttribute('color', new THREE.BufferAttribute(col, 3)); return { wood: mergeGeometries(W), leaf };
+  },
+  /** Borovice: vysoký holý kmen a plochá rozeklaná koruna, pod kterou je vidět */
+  borovice(far) {
+    const r = makeRng(23), top = 13.2, W = [limb([0, -0.3, 0], [0.05, 1, 0], 0.36, 0.27, far ? 5 : 9), limb([0.05, 0.95, 0], [0.16, 7.4, 0.08], 0.27, 0.2, far ? 5 : 9), limb([0.16, 7.3, 0.08], [0.02, top - 0.6, -0.06], 0.2, 0.05, far ? 4 : 7)], L = [], cy = 11;
+    if (!far) for (let i = 0; i < 6; i++) { const a = i * 2.4 + 1, y = 3.4 + i * 0.75; W.push(limb([0.1, y, 0], [Math.cos(a) * (0.7 + r() * 0.6), y + 0.1 + r() * 0.3, Math.sin(a) * (0.7 + r() * 0.6)], 0.045, 0.012, 4)); } // suché pahýly
+    const n = far ? 8 : 13; for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, a = i * 2.399, y = 8.3 + t * 4.7, R = (2.5 - Math.abs(t - 0.42) * 2.6) * (0.75 + r() * 0.4), c = [Math.cos(a) * R, y + R * 0.18, Math.sin(a) * R]; if (!far) W.push(limb([0.1, y - 0.5, 0], [c[0] * 0.85, c[1] - 0.1, c[2] * 0.85], 0.085, 0.025, 5));
+      const m = far ? 2 : 8; for (let j = 0; j < m; j++) { const b = j * 2.399 + i, w = far ? 0.2 : Math.sqrt((j + 0.5) / m), s = far ? 2.5 : 1.45 + r() * 0.5, g = new THREE.PlaneGeometry(s, s); g.applyMatrix4(M(c[0] + Math.cos(b) * w * 1.05, c[1] + (r() - 0.5) * 0.7, c[2] + Math.sin(b) * w * 1.05, -1.25 + (r() - 0.5) * 1.5, r() * 6.28, r() * 6.28)); L.push(prep(g)); }
+    }
+    const leaf = puff(mergeGeometries(L), 0, cy - 1.4, 0, 0.8), P = leaf.attributes.position, col = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const v = Math.min(1.25, 0.5 + 0.26 * Math.hypot(P.getX(i), P.getZ(i)) + 0.09 * (P.getY(i) - cy + 1.5)); col.fill(v, i * 3, i * 3 + 3); }
     leaf.setAttribute('color', new THREE.BufferAttribute(col, 3)); return { wood: mergeGeometries(W), leaf };
   },
   holy(far) { return broad(far, 71, 8.2, 2.5, 0.2, 17); },
@@ -155,7 +171,7 @@ function stone(t, m) {
   };
   return m;
 }
-const LEAF = { smrk: () => leafTex.smrk(), buk: () => leafTex.list([92, 110, 52]), briza: () => leafTex.list([128, 140, 72]), suchy: () => leafTex.list([140, 134, 78]), palma: () => leafTex.palma(), holy: () => leafTex.holy() };
+const LEAF = { smrk: () => leafTex.smrk(), buk: () => leafTex.list([92, 110, 52]), briza: () => leafTex.list([128, 140, 72]), suchy: () => leafTex.list([140, 134, 78]), palma: () => leafTex.palma(), borovice: () => leafTex.borovice(), holy: () => leafTex.holy() };
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _a = new THREE.Vector3(), _sph = new THREE.Sphere();
 
@@ -168,8 +184,8 @@ export class Vegetation {
     for (const t of this.trees) { t.color = 0.82 + ((t.x * 12.9 + t.z * 78.2) % 1 + 1) % 1 * 0.36; (kinds[t.kind] ||= []).push(t); }
     this.sets = Object.entries(kinds).map(([kind, list]) => {
       const wood = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: 1, color: kind === 'briza' ? '#ffffff' : '#b8a68c' });
-      if (kind === 'briza') { wood.color.setRGB(2.2, 2.2, 2.05); }
-      const leaf = leafMaterial(cached(kind, LEAF[kind]), this.wind, kind === 'smrk' ? 0.006 : 0.011, ['buk', 'briza', 'holy', 'smrk'].includes(kind));
+      if (kind === 'borovice') wood.color.set('#c9a58a').multiplyScalar(1.3); if (kind === 'briza') { wood.color.setRGB(2.2, 2.2, 2.05); }
+      const leaf = leafMaterial(cached(kind, LEAF[kind]), this.wind, kind === 'smrk' ? 0.006 : kind === 'borovice' ? 0.005 : 0.011, ['buk', 'briza', 'holy', 'smrk', 'borovice'].includes(kind));
       const mk = (far) => { const g = SPECIES[kind](far); return [[g.wood, wood], [g.leaf, leaf]].map(([geo, mat]) => { const m = new THREE.InstancedMesh(geo, mat, list.length); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.castShadow = !far; m.receiveShadow = !far; m.frustumCulled = false; this.group.add(m); return m; }); };
       return { kind, list, nearM: mk(false), farM: mk(true) };
     });
@@ -204,7 +220,7 @@ export class Vegetation {
       for (const t of s.list) {
         const d = Math.hypot(t.x - c.x, t.z - c.z);
         // blízké stromy necháváme i mimo záběr, vrhají do něj stín
-        if (d > 45 && !frustum.intersectsSphere(_sph.set(_p.set(t.x, t.y + 5 * t.scale, t.z), 9 * t.scale))) continue;
+        if (d > 45 && !frustum.intersectsSphere(_sph.set(_p.set(t.x, t.y + 6 * t.scale, t.z), 10 * t.scale))) continue;
         const near = d < this.near * zoom, arr = near ? s.nearM : s.farM, i = near ? n++ : f++;
         this.#matrix(t); { const h = ((t.x * 3.7 + t.z * 5.3) % 1 + 1) % 1 - 0.5; col.setRGB(t.color * (1 + h * 0.26), t.color, t.color * (1 - Math.abs(h) * 0.3)); }
         for (const m of arr) { m.setMatrixAt(i, _m); m.setColorAt(i, col); }
@@ -215,7 +231,7 @@ export class Vegetation {
   }
 
   #bushes(data) {
-    const r = makeRng(14), L = [], dry = data.def.id !== 'udoli';
+    const r = makeRng(14), L = [], dry = !['udoli', 'hvozd'].includes(data.def.id);
     for (let i = 0; i < 11; i++) { const a = i * 2.4, g = new THREE.PlaneGeometry(1.25, 1.1); g.applyMatrix4(M(Math.cos(a) * 0.42 * (i % 3) / 2, 0.42 + r() * 0.3, Math.sin(a) * 0.42 * (i % 3) / 2, (r() - 0.5) * 0.9, a, 0)); L.push(prep(g)); }
     const geo = puff(mergeGeometries(L), 0, 0, 0), mat = leafMaterial(cached(`bush${dry}`, () => leafTex.list(dry ? [134, 124, 80] : [74, 88, 46])), this.wind, 0.02);
     this.#grid(data.bushes, geo, mat, (b) => _m.compose(_p.set(b.x, b.y - 0.1, b.z), _q.setFromAxisAngle(_y, b.rot), _s.set(b.s, b.s * 0.85, b.s)), true);

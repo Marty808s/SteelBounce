@@ -13,8 +13,8 @@ export function drawTopoMap(data, size = 512) {
     img.data.set([...r, 255], (j * size + i) * 4);
   }
   g.putImageData(img, 0, 0); const X = (x) => (field.half - x) / px, k = size / 512;
-  g.fillStyle = desert ? 'rgba(110,118,60,.75)' : 'rgba(74,104,58,.55)'; for (const t of data.trees) { g.beginPath(); g.arc(X(t.x), X(t.z), 2.3 * k, 0, 7); g.fill(); }
-  for (const [w, s] of [[1.5, '#5b4634'], [0, '#f1e6c8']]) for (const r of data.roads) { g.strokeStyle = s; g.lineWidth = (r.width / px) * 0.72 + w * k; g.beginPath(); r.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z)))); g.stroke(); }
+  g.fillStyle = desert ? 'rgba(110,118,60,.75)' : 'rgba(74,104,58,.55)'; g.globalAlpha = data.trees.length > 2000 ? 0.6 : 1; for (const t of data.trees) { g.beginPath(); g.arc(X(t.x), X(t.z), 2.3 * k, 0, 7); g.fill(); }
+  g.globalAlpha = 1; for (const [w, s] of [[2.4, '#5b4634'], [0.6, '#f7eed6']]) for (const r of data.roads) { g.strokeStyle = s; g.lineWidth = (r.width / px) * 0.72 + w * k; g.beginPath(); r.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z)))); g.stroke(); }
   for (const o of data.objects) { const d = OBJECTS[o.type]; if ((d.breakable && o.type !== 'barricade') || o.type === 'hedgehog' || o.type === 'quay') continue; g.save(); g.translate(X(o.x), X(o.z)); g.rotate(-o.rot + Math.PI); g.fillStyle = ['bunker', 'tower', 'hangar', 'container', 'sandbags', 'barrier', 'factory', 'tram', 'barricade', 'stack', 'crane', 'ship', 'cistern', 'depot'].includes(o.type) ? '#3c4a3a' : '#7c2f22'; const w = Math.max(d.w / px, 2.2 * k), h = Math.max(d.d / px, 2.2 * k); g.fillRect(-w / 2, -h / 2, w, h); g.restore(); }
   return c;
 }

@@ -1,10 +1,11 @@
 // Předvolby grafiky.
+// pixel = nejvyšší hustota bodů (víc, než má monitor, se nekreslí), detail = od jaké dálky se ubírají drobnosti tanků (větší číslo = dřív)
 export const QUALITY = {
-  low: { name: 'Nízká', pixel: 0.8, shadow: 1024, shadowRange: 55, grass: 0, grassRange: 30, treeNear: 40, particles: 0.5 },
-  medium: { name: 'Střední#grafika', pixel: 1, shadow: 2048, shadowRange: 65, grass: 16000, grassRange: 38, treeNear: 70, particles: 0.8, trace: 2048 },
-  high: { name: 'Vysoká', pixel: 1.5, shadow: 2048, shadowRange: 75, grass: 42000, grassRange: 55, treeNear: 105, particles: 1, post: true, trace: 2048 },
+  low: { name: 'Nízká', pixel: 1.25, detail: 3.2, shadow: 1024, shadowRange: 55, grass: 0, grassRange: 30, treeNear: 40, particles: 0.5 },
+  medium: { name: 'Střední#grafika', pixel: 1.5, sharp: true, detail: 1.9, shadow: 2048, shadowRange: 65, grass: 16000, grassRange: 38, treeNear: 70, particles: 0.8, trace: 2048 },
+  high: { name: 'Vysoká', pixel: 1.5, shadow: 2048, shadowRange: 75, grass: 42000, grassRange: 55, treeNear: 105, particles: 1, post: true, detail: 1, trace: 2048 },
   // vše na maximum: hloubka povrchů, paprsky a mlha, odrazy, stíny mraků, rozmazání pohybu
-  ultra: { name: 'Ultra', pixel: 2, shadow: 4096, shadowRange: 95, grass: 76000, grassRange: 68, treeNear: 130, particles: 1.5, post: true, trace: 4096, ultra: true },
+  ultra: { name: 'Ultra', pixel: 2, shadow: 4096, shadowRange: 95, grass: 76000, grassRange: 68, treeNear: 130, particles: 1.5, post: true, detail: 1, trace: 4096, ultra: true },
 };
 
 /**
