@@ -10,7 +10,7 @@ export class ThirdPersonCamera {
     this.camera = camera; this.yaw = 0; this.pitch = -0.12; this.dist = 13; this.smoothDist = 13; this.sniper = false; this.zoom = 0;
     this.focus = new THREE.Vector3(); this.shake = 0; this.baseFov = 55; this.first = true; this.dir = new THREE.Vector3(0, 0, 1);
   }
-  reset(yaw) { this.yaw = yaw; this.pitch = -0.1; this.dist = 13; this.sniper = false; this.first = true; this.shake = 0; }
+  reset(yaw) { this.yaw = yaw; this.pitch = -0.1; this.dist = 13; this.sniper = false; this.first = true; this.shake = 0; this.last = null; this.switched = false; }
   look(dx, dy, sens, invert) {
     if (this.sky) { // dělostřelecký pohled: myš posouvá bod na mapě
       const k = this.height * 0.0017 * sens, s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = dy * (invert ? -1 : 1);
@@ -26,7 +26,7 @@ export class ThirdPersonCamera {
     const d = this.dist + s * 1.8; if (d < 6.5) { this.dist = 6.5; this.toggleSniper(); } else this.dist = Math.min(d, 24);
   }
   toggleSniper() {
-    this.sniper = !this.sniper; this.zoom = 0;
+    this.sniper = !this.sniper; this.zoom = 0; this.switched = true;
     if (this.gunner && this.sniper) { this.height = 80; const d = Math.max(60, Math.min(this.aimDist || 120, 260)); this.target = new THREE.Vector3(this.focus.x + Math.sin(this.yaw) * d, 0, this.focus.z + Math.cos(this.yaw) * d); }
     else if (this.gunner && this.target) { this.yaw = Math.atan2(this.target.x - this.focus.x, this.target.z - this.focus.z); this.pitch = -0.1; }
   }
@@ -36,6 +36,9 @@ export class ThirdPersonCamera {
 
   update(dt, sim, view, world) {
     this.gunner = !!sim.config.gun.arc;
+    if (this.switched) { // přepnutí do zaměřovače a zpět nesmí posunout místo, na které se míří
+      this.switched = false; if (!this.gunner) { if (this.sniper) { view.gun.getWorldPosition(_p); _p.y += 0.32; } else { _p.copy(this.focus); _p.y += sim.config.dims.height + 1.35; } this.#keepAim(_p); }
+    }
     this.dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     const cam = this.camera, dims = sim.config.dims, g = view.group.position;
     // střed sledování: vodorovně těsně, svisle měkce – nerovnosti neházejí obrazem
@@ -61,19 +64,35 @@ export class ThirdPersonCamera {
       // když nás zeď přitlačí k tanku, zvedneme kameru, aby nebyla uvnitř modelu
       if (this.smoothDist < 6) cam.position.y += (6 - this.smoothDist) * 0.25;
     }
+    if (world.field.water != null && !this.sky && cam.position.y < world.field.water + 0.45) cam.position.y = world.field.water + 0.45; // kamera zůstává nad hladinou
     if (sh > 0) { cam.position.x += (Math.random() - 0.5) * sh; cam.position.y += (Math.random() - 0.5) * sh; }
     cam.lookAt(_t.copy(cam.position).add(this.dir));
     const f = damp(cam.fov, fov, 16, dt); if (Math.abs(f - cam.fov) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
 
-  /** Bod ve světě pod středem obrazovky */
-  aimPoint(match, self, out) {
+  /** Natočí pohled tak, aby z místa `from` zůstal kříž na bodu, na který se mířilo doteď */
+  #keepAim(from) {
+    if (!this.last || this.lastDist < 12) return; const d = _d.copy(this.last).sub(from), l = d.length(); if (l < 8) return;
+    this.yaw = Math.atan2(d.x, d.z); this.pitch = clamp(Math.asin(clamp(d.y / l, -1, 1)), this.sniper ? -0.4 : -0.95, 0.42); this.dir.copy(d).divideScalar(l);
+  }
+
+  /**
+   * Bod ve světě pod středem obrazovky, na který má dělo mířit. Kamera je výš než dělo, takže záleží i na vzdálenosti:
+   * když je kříž na spatřeném protivníkovi nebo těsně u něj, bere se jeho vzdálenost, i kdyby byl napůl za překážkou nebo hrbolem.
+   */
+  aimPoint(match, self, out, seen = null) {
     const skip = this.sniper ? 0.5 : this.smoothDist * 0.95; _p.copy(this.camera.position).addScaledVector(this.dir, skip);
-    const hit = match.world.collision.raycast(_p, this.dir, 700, { trees: 'ignore', step: 1.2 }); let t = hit.t; this.under = null;
+    const hit = match.world.collision.raycast(_p, this.dir, 700, { trees: 'ignore', thin: 'ignore', step: 1.2 }); let t = hit.t, near = null; this.under = null;
     for (const o of match.tanks) { if (o === self) continue; const h = o.intersect(_p, this.dir, t); if (h && h.t < t) { t = h.t; this.under = o; } }
     if (!hit.type && !this.under) t = 400;
-    this.aimDist = t + skip;
-    return out.copy(_p).addScaledVector(this.dir, t);
+    if (!this.sky && !this.under?.alive) for (const o of match.tanks) {
+      if (!o.alive || o.team === self.team || (seen && !seen(o))) continue; const c = _t.copy(o.pos); c.y += o.config.dims.height * 0.55; c.sub(_p); const k = c.dot(this.dir); if (k < 6 || k > 700) continue;
+      const off = Math.sqrt(Math.max(0, c.lengthSq() - k * k)), lim = o.config.dims.length * 0.42 + 1 + k * 0.006; if (off < lim && (!near || off / lim < near.q)) near = { q: off / lim, t: k };
+    }
+    // za tankem není nic blíž než pár metrů: na předměty u hlavně se dělo prudce nesklápí
+    if (near) t = near.t; else if (hit.type === 'object' && !this.under) t = Math.max(t, 16);
+    this.aimDist = t + skip; out.copy(_p).addScaledVector(this.dir, t); if (!this.sky) { (this.last ||= new THREE.Vector3()).copy(out); this.lastDist = this.aimDist; }
+    return out;
   }
 }

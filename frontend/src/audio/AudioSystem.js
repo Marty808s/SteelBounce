@@ -99,6 +99,10 @@ export class AudioSystem {
   radio() { this.#play('click', { g: 0.35, rate: 1.7, wet: 0 }); this.#play('click', { g: 0.22, rate: 1.25, t: 0.09, wet: 0 }); }
   /** Tříštivá střela: malý výbuch na povrchu */
   burst(pos) { this.#play('boom', { pos, ref: 40, g: 0.55, rate: 1.45 }); }
+  /** Tank se zalil vodou */
+  gulp(pos) { for (const [t, rate] of [[0, 0.5], [0.25, 0.42], [0.6, 0.36]]) this.#play('dirt', { pos, ref: 40, g: 0.8, rate, t }); }
+  /** Náraz tanku do tanku nebo do zdi; v = rychlost v m/s */
+  ram(pos, v, own) { const g = Math.min(1, 0.35 + v / 18), o = { pos: own ? null : pos, ref: 30, vary: 0.1 }; this.#play('metal', { ...o, g, rate: 0.72 }); this.#play('hull', { ...o, g: g * 0.8, rate: 0.85 }); if (own && v > 7) this.#duck(0.4, 0.2, 0.3); }
   /** Vyřazená část vlastního tanku */
   broken() { this.#play('metal', { g: 0.6, rate: 0.8, wet: 0 }); }
   repair() { this.#play('repair', { g: 0.45, wet: 0 }); }

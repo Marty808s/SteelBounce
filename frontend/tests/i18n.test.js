@@ -1,4 +1,5 @@
 // Každý text hry musí mít překlad do všech jazyků a stejné {hodnoty}.
+import { DAILY } from '../src/progress/daily.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ test('překlady jsou úplné', () => {
   // texty, které se do tr() dostanou přes proměnnou
   for (const m of src('game/Game.js').matchAll(/#onlineError\(.*/g)) for (const q of m[0].matchAll(/'([^']*[áčďéěíňóřšťúůýžÁ-Ž][^']*)'/g)) need.add(q[1]);
   const hud = src('ui/Hud.js'); for (const m of hud.matchAll(/data-tr="([^"$]+)"/g)) need.add(m[1]);
-  for (const line of hud.split('\n')) if (/^const (RESULT|BROKEN|FACE)|^  (art|he|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(line)) for (const m of line.matchAll(/'([^']*[áčďéěíňóřšťúůýžÁ-Ž][^']*)'/g)) need.add(m[1]);
+  for (const line of hud.split('\n')) if (/^const (RESULT|BROKEN|FACE)|^  (art|he|ram|water|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(line)) for (const m of line.matchAll(/'([^']*[áčďéěíňóřšťúůýžÁ-Ž][^']*)'/g)) need.add(m[1]);
   for (const f of ['game/Rules.js', 'game/campaign.js']) for (const m of src(f).matchAll(/\b(?:text|name|desc|story|task): '([^']+)'/g)) need.add(m[1]);
   for (const m of hud.match(/export const SAY = \[(.*?)\]/)[1].matchAll(/'([^']+)'/g)) need.add(m[1]);
   for (const o of Object.values(LINES)) o.text.forEach((s) => need.add(s)); for (const s of Object.values(SPEAKER)) need.add(s);
@@ -33,14 +34,14 @@ test('překlady jsou úplné', () => {
   for (const m of src('game/Training.js').matchAll(/\b(?:text|hint): '([^']+)'/g)) need.add(m[1]);
   for (const o of Object.values(CONDITIONS)) { need.add(o.name); need.add(o.desc); }
   need.add('Původní nátěr'); for (const k of ['korba', 'bok', 'strop']) need.add(k); need.add('Hráč');
-  for (const o of [...Object.values(NATIONS), ...Object.values(TYPES), ...MAPS, ...Object.values(DIFFICULTY), ...Object.values(QUALITY), ...Object.values(UPGRADES), ...MISSIONS, ...MEDALS, ...CAMOS, ...SHELLS]) for (const k of ['name', 'plural', 'subtitle', 'effect', 'text']) if (o[k]) need.add(o[k]);
+  for (const o of [...Object.values(NATIONS), ...Object.values(TYPES), ...MAPS, ...Object.values(DIFFICULTY), ...Object.values(QUALITY), ...Object.values(UPGRADES), ...MISSIONS, ...DAILY, ...MEDALS, ...CAMOS, ...SHELLS]) for (const k of ['name', 'plural', 'subtitle', 'effect', 'text']) if (o[k]) need.add(o[k]);
   for (const o of Object.values(DIFFICULTY)) need.add(o.desc);
   assert.deepEqual([...need].filter((k) => k && !keys.has(k)), []); assert.deepEqual([...keys].filter((k) => !need.has(k)), [], 'překlad se nikde nepoužívá');
   for (const t of TANKS) { assert.equal(TANK_TEXT[t.id]?.length, LANGS.length - 1, t.id); assert.ok(TANK_TEXT[t.id].every((s) => s.length > 30)); }
 });
 test('v kódu nabídek nezůstal nepřeložený český text', () => {
   for (const f of ['Menu.js', 'Hud.js']) for (const [i, l] of readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8').split('\n').entries()) {
-    if (/^\s*(\/\/|\/\*|\*)|^const (RESULT|BROKEN|FACE)|^export const SAY|^  (art|he|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(l)) continue;
+    if (/^\s*(\/\/|\/\*|\*)|^const (RESULT|BROKEN|FACE)|^export const SAY|^  (art|he|ram|water|rear|side|front): '|#text\('(warn|zone span)'|e\.team === 0/.test(l)) continue;
     const rest = l.replace(/\btr\('[^']*'/g, '').replace(/data-tr="[^"]*"/g, '').replace(/'Původní nátěr'/, '').replace(/\/\/.*$/, ''); assert.ok(!/[áčďéěíňóřšťúůýž]/i.test(rest), `${f}:${i + 1} ${rest.match(/.{0,40}[áčďéěíňóřšťúůýž].{0,30}/i)?.[0]}`);
   }
 });

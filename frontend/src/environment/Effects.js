@@ -128,6 +128,8 @@ export class Effects {
     if (type === 'tree') { this.dirt(e.x, y - 0.4, e.z, 7, { up: 1.6, v: 1.6, s1: 2.2 }); return; }
     const col = { stonewall: '#8c8678', fence: '#7a6248', crates: '#8c8a64', haybale: '#c4a654', sandbags: '#94835c', tower: '#7a6248', chimney: '#96604a', lamp: '#33352f', barricade: '#8a7a68', logs: '#8f7656', ruin: '#96604a', stub: '#9a8a76' }[type] || '#777'; this.throwDebris(e.x, y - 0.4, e.z, ['stonewall', 'ruin', 'stub'].includes(type) ? 26 : 14, col, 5, { x: e.dx, y: 0.6, z: e.dz }, ['stonewall', 'ruin'].includes(type) ? 3.4 : 1.2); this.dirt(e.x, y - 0.6, e.z, 14, { spread: type === 'stonewall' || type === 'fence' ? 2.2 : 0.7, up: 2, s1: 2.8, life: 1.3 });
   }
+  /** Bubliny a pěna na hladině nad potopeným tankem */
+  bubbles(x, z, n = 2) { const y = this.data.field.water + 0.08; for (let i = 0; i < n; i++) this.soft.spawn({ x: x + R(-1.5, 1.5), y, z: z + R(-1.5, 1.5), vx: R(-0.4, 0.4), vy: R(0.4, 1.6), vz: R(-0.4, 0.4), s0: 0.25, s1: R(0.7, 1.7), life: R(0.5, 1.1), r: 0.82, g: 0.88, b: 0.9, a: 0.6, grav: 3 }); }
   /** Prach od pásů, výfuk a kouř poškozeného tanku */
   tankTrail(sim, dt, camDist) {
     if (camDist > 170) return;
@@ -136,6 +138,7 @@ export class Effects {
       const b = -Math.sign(sim.speed || 1) * d.length * 0.45, x = sim.pos.x + s * b + c * e * d.width * 0.4, z = sim.pos.z + c * b - s * e * d.width * 0.4;
       if (sim.inWater > 0.2) this.soft.spawn({ x, y: this.data.field.water + 0.1, z, vx: R(-1, 1), vy: R(1, 3), vz: R(-1, 1), s0: 0.4, s1: 1.8, life: 0.7, r: 0.8, g: 0.86, b: 0.88, a: 0.5, grav: 5 }); else this.dirt(x, sim.pos.y + 0.1, z, 1, { up: 0.9, v: 0.7, s0: 0.6, s1: 1.5 + sp * 0.17, life: 1.5, a: 0.3, spread: 0.3 });
     }
+    if (sim.sunk) { if (sim.alive && Math.random() < dt * 22) this.bubbles(sim.pos.x, sim.pos.z, 1); return; }
     if (sim.alive && Math.random() < dt * (5 + sp)) { const b = sim.config.id === 'kladivo' ? 1.5 : -d.length * 0.48, e = sim.config.id === 'kladivo' ? -d.width * 0.56 : (Math.random() < 0.5 ? -0.5 : 0.5); this.smoke(sim.pos.x + s * b + c * e, sim.pos.y + d.height * 0.52, sim.pos.z + c * b - s * e, 1, { tone: 0.28, s0: 0.22, s1: 1.3, life: 0.8, a: 0.2, spread: 0.05, v: 0.3 }); }
     if (sim.alive && sim.hp < sim.maxHp * 0.35 && Math.random() < dt * 11) this.smoke(sim.pos.x - s, sim.pos.y + d.height * 0.8, sim.pos.z - c, 1, { tone: 0.12, s0: 0.5, s1: 3, life: 2.2, a: 0.5, up: 2 });
   }

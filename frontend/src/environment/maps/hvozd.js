@@ -37,11 +37,11 @@ export default {
     const o = [], add = (type, x, z, rot = 0, extra) => o.push({ type, x, z, rot, ...extra });
     // pila a sklad dřeva
     add('sawmill', -14, 24, 0.12); add('sawmill', 26, -26, 1.7); add('barn', 40, 22, 0.3); add('house', -42, -24, 1.2, { v: 3 }); add('chimney', -30, 40, 0);
-    for (const [x, z, r] of [[-34, 12, 0.1], [-36, 4, 0.05], [12, 20, 1.5], [20, 21, 1.6], [6, -22, 0.2], [-10, -20, 1.4], [-20, -34, 0.6], [44, -8, 1.5], [46, 2, 1.6], [2, 44, 0.1], [22, 40, 0.5], [-48, 22, 1.4]]) add('logs', x, z, r);
+    for (const [x, z, r] of [[-34, 12, 0.1], [-36, 4, 0.05], [12, 20, 1.5], [20, 21, 1.6], [6, -22, 0.2], [-10, -20, 1.4], [-20, -34, 0.6], [44, -8, 1.5], [46, 2, 1.6], [2, 44, 0.1], [22, 40, 0.5], [-48, 22, 1.4]]) add('timber', x, z, r);
     // hájovny, vojenské úkryty a posedy na pasekách
     add('farmhouse', -118, 128, 0.4, { v: 1 }); add('barn', -138, 108, 1.2); add('house', 134, -128, 1.9, { v: 2 }); add('barn', 112, -138, 0.4); add('bunker', -124, -138, 0.5); add('bunker', 124, 136, 3.5); add('bunker', 4, 228, 3.1); add('bunker', -6, -236, 0); add('ruin', -130, -112, 0.7); add('ruin', 104, 118, 0.2); add('house', 18, 204, 1.4, { v: 0 }); add('house', -22, -212, 1.7, { v: 4 });
     for (const [x, z] of [[-88, 96], [96, -96], [-150, -44], [152, 36], [34, 128], [-34, -128]]) add('tower', x, z, rng() * 6);
-    for (const [cx, cz] of [[-118, 118], [126, -122], [-120, -128], [118, 124], [4, 214], [-6, -222]]) { for (let i = 0; i < 2; i++) { const a = rng() * 6.283; add('logs', cx + Math.cos(a) * 23, cz + Math.sin(a) * 23, rng() * 3); } for (let i = 0; i < 5; i++) add('stump', cx + rng.range(-24, 24), cz + rng.range(-24, 24), rng() * 6); }
+    for (const [cx, cz] of [[-118, 118], [126, -122], [-120, -128], [118, 124], [4, 214], [-6, -222]]) { for (let i = 0; i < 2; i++) { const a = rng() * 6.283; add('timber', cx + Math.cos(a) * 23, cz + Math.sin(a) * 23, rng() * 3); } for (let i = 0; i < 5; i++) add('stump', cx + rng.range(-24, 24), cz + rng.range(-24, 24), rng() * 6); }
     for (let i = 0; i < 26; i++) { const a = rng() * 6.283, r = rng.range(30, 56); add('stump', Math.cos(a) * r, Math.sin(a) * r, rng() * 6); }
     for (const [x, z, r] of [[-64, 14, Q], [66, -12, Q], [2, 66, 0], [-6, -64, 0], [-200, 14, Q], [200, -14, Q], [-104, 100, 0.8], [108, -104, 0.8]]) add('sandbags', x, z, r);
     // padlé kmeny přes cesty a mezi stromy

@@ -7,5 +7,6 @@ import * as usa from './usa.js';
 import * as britanie from './britanie.js';
 import * as doplnky from './doplnky.js';
 import * as cesko from './cesko.js';
+import * as obri from './obri.js';
 import * as premium from './premium.js';
-export const MODELS = { ...nemecko, ...sssr, ...usa, ...britanie, ...doplnky, vosa, ...cesko, ...premium };
+export const MODELS = { ...nemecko, ...sssr, ...usa, ...britanie, ...doplnky, vosa, ...cesko, ...obri, ...premium };

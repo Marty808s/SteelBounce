@@ -2,7 +2,7 @@
 // LocalSession simuluje vše v prohlížeči. OnlineSession posílá povely na Colyseus server
 // a stav přebírá ze synchronizované místnosti.
 import { Client } from '@colyseus/sdk';
-import { Match, TICK } from '../game/Match.js';
+import { FAR, Match, TICK } from '../game/Match.js';
 import { reviveEvent } from './protocol.js';
 import { OnlineSync, copyRow } from './Sync.js';
 import { SERVER_URL } from './online.js';
@@ -94,11 +94,12 @@ export class OnlineSession {
     if (e.type === 'shot') by.shots++;
     else if (e.type === 'impact' && e.target && e.result !== 'wreck') {
       const t = m.byId.get(e.target);
-      by.hits++; if (e.result === 'pen') by.pens++;
+      if (e.result !== 'ram') by.hits++; if (e.result === 'pen') { by.pens++; if (m.byId.get(e.shooter).pos.distanceTo(e.pos) >= FAR) by.far++; }
       if (e.damage) { by.damage += e.damage; by.score += e.damage; t.stats.taken += e.damage; } else { t.stats.bounced++; t.stats.blocked += m.byId.get(e.shooter).config.gun.damage; }
-    } else if (e.type === 'destroyed' && by) {
+    } else if (e.type === 'destroyed' && by && e.by !== e.id) {
       by.kills++; by.score += 500; if (m.byId.get(e.id).config.tier > m.byId.get(e.by).config.tier) by.bigger++;
-    } else if (e.type === 'module' && e.on && by) by.modules++;
+    } else if (e.type === 'fall') m.byId.get(e.id).stats.taken += e.damage;
+    else if (e.type === 'module' && e.on && by) by.modules++;
     else if (e.type === 'end' && this.room.state.winnerTeam === m.player.team) m.player.stats.score += 1000;
     else if (e.type === 'break') { const c = m.world.collision.colliders[e.id]; if (c) c.active = false; }
     else if (e.type === 'collapse') { const o = m.world.map.objects[e.ref]; if (o && !o.collapsed) collapseObject(m.world.collision, o); }

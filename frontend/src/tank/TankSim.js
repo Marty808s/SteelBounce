@@ -19,6 +19,8 @@ const GUARD = 6;
 /** Pauza mezi okamžitými opravami v sekundách */
 export const REPAIR_WAIT = 30;
 /** Druhy střel pro přímou palbu. Dělostřelectvo má vlastní granát. */
+/** Za kolik vteřin pod vodou se tank utopí */
+export const DROWN = 8;
 export const SHELLS = [
   { id: 'ap', name: 'Průbojná', pen: 1, damage: 1, object: 1, module: 1 },
   { id: 'he', name: 'Tříštivá', pen: 0.32, damage: 1.3, object: 2.4, module: 1.7 },
@@ -35,6 +37,9 @@ export class TankSim {
     this.pos = new Vector3();
     this.quat = new Quaternion();
     this.vel = new Vector3();
+    this.push = { x: 0, z: 0 }; // pohyb mimo směr pásů: odhození, zpětný ráz, smyk
+    this.drown = 0; // jak dlouho je motor pod vodou
+    this.airTop = null; this.fell = 0; this.bump = 0;
     this.yaw = 0; this.speed = 0; this.yawRate = 0; this.vy = 0;
     this.turretYaw = 0; this.gunPitch = 0;
     this.maxHp = this.hp = config.stats.hp;
@@ -50,7 +55,7 @@ export class TankSim {
     this.modules = { track: 0, engine: 0, gun: 0 }; this.guard = { track: 0, engine: 0, gun: 0 }; this.brokenSide = 1;
     this.fixed = []; // části, které posádka právě opravila
     this.shell = 0;
-    this.stats = { shots: 0, hits: 0, pens: 0, damage: 0, kills: 0, score: 0, taken: 0, bounced: 0, blocked: 0, modules: 0, capture: 0, houses: 0, trees: 0, bigger: 0 };
+    this.stats = { shots: 0, hits: 0, pens: 0, damage: 0, kills: 0, score: 0, taken: 0, bounced: 0, blocked: 0, modules: 0, capture: 0, houses: 0, trees: 0, bigger: 0, far: 0 };
     this.prev = { pos: new Vector3(), quat: new Quaternion(), turretYaw: 0, gunPitch: 0 };
   }
 
@@ -61,6 +66,16 @@ export class TankSim {
     this.groundPrev = this.pos.y;
     this.#alignToGround(world, 1, true);
     this.savePrev();
+  }
+
+  /** Skutečná rychlost ve světě: jízda i smýkání */
+  moveX() { return Math.sin(this.yaw) * this.speed + this.push.x; }
+  moveZ() { return Math.cos(this.yaw) * this.speed + this.push.z; }
+  /** Změní rychlost tanku o (x, z). Podél pásů se rozjede, do strany se jen kousek smýkne; náraz mimo střed ho i stočí. */
+  shove(x, z, at = null) {
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), f = x * fx + z * fz, l = x * fz - z * fx, L = this.config.dims.length;
+    this.speed += f * 0.85; this.push.x = clamp(this.push.x + fz * l * 0.7, -6, 6); this.push.z = clamp(this.push.z - fx * l * 0.7, -6, 6);
+    if (at) { const r = clamp((at.x - this.pos.x) * fx + (at.z - this.pos.z) * fz, -L / 2, L / 2); this.yawRate = clamp(this.yawRate + r * l * 3 / (L * L), -2.2, 2.2); }
   }
 
   savePrev() {
@@ -105,6 +120,7 @@ export class TankSim {
     let max = throttle >= 0 ? s.speed : s.reverse;
     const W = world.weather; max *= field.gripAt(this.pos.x, this.pos.z) * (W ? W.grip : 1);
     if (depth > 0.2) max *= 0.55;
+    this.drown = clamp(this.drown + (this.sunk ? dt : -dt * 2.5), 0, DROWN + 0.1); // venku voda zase vyteče
     const dir = Math.sign(throttle || this.speed);
     max *= clamp(1 - grade * dir * 1.35, 0, 1.2);
     if (this.modules.engine > 0) max *= 0.5;
@@ -127,20 +143,18 @@ export class TankSim {
 
     const turn = stuck ? 0 : steer * s.turnRate * (1 - 0.35 * Math.abs(this.speed) / s.speed) * (depth > 0.2 ? 0.75 : 1);
     this.yawRate = damp(this.yawRate, this.grounded ? turn : this.yawRate, ice ? 2 : 7, dt);
-    this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
+    const y0 = this.yaw; this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
+    // na ledě setrvačnost táhne tank původním směrem, i když je korba už otočená
+    if (ice && this.grounded) { this.push.x += this.speed * (Math.sin(y0) - Math.sin(this.yaw)) * 0.55; this.push.z += this.speed * (Math.cos(y0) - Math.cos(this.yaw)) * 0.55; }
+    const rub = Math.exp(-(this.grounded ? (ice ? 1.3 : W && W.grip < 0.95 ? 4 : 6) : 0.3) * dt); this.push.x *= rub; this.push.z *= rub;
 
     const ox = this.pos.x, oz = this.pos.z;
-    let nx = ox + Math.sin(this.yaw) * this.speed * dt;
-    let nz = oz + Math.cos(this.yaw) * this.speed * dt;
+    let nx = ox + Math.sin(this.yaw) * this.speed * dt + this.push.x * dt;
+    let nz = oz + Math.cos(this.yaw) * this.speed * dt + this.push.z * dt;
     // sjíždění z velmi prudkých stěn
     const n = field.normalAt(ox, oz);
     if (n.y < 0.76) { nx += n.x * 5 * dt; nz += n.z * 5 * dt; }
 
-    // hluboká voda je neprůjezdná
-    if (field.water != null) {
-      const h1 = field.water - field.heightAt(nx + fx * L * Math.sign(this.speed), nz + fz * L * Math.sign(this.speed));
-      if (h1 > 1.5 && h1 > depth) { nx = ox; nz = oz; this.speed *= 0.5; }
-    }
     const lim = field.playHalf;
     nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim);
 
@@ -148,10 +162,11 @@ export class TankSim {
     this.pos.x = nx; this.pos.z = nz;
     this.#collideStatic(world, onBreak);
     const want = Math.hypot(wantX, wantZ);
-    this.blocked = false;
+    this.blocked = false; this.bump = 0;
     if (want > 1e-4) {
       const got = ((this.pos.x - ox) * wantX + (this.pos.z - oz) * wantZ) / want;
       if (got < want * 0.6) {
+        this.bump = Math.abs(this.speed); this.push.x *= 0.4; this.push.z *= 0.4;
         this.speed *= clamp(got / want, 0, 1) * 0.5 + 0.4;
         this.blocked = true;
       }
@@ -210,16 +225,17 @@ export class TankSim {
     const hl = f.heightAt(x + lx * b, z + lz * b), hr = f.heightAt(x - lx * b, z - lz * b);
     const ground = Math.max((hf + hb + hl + hr) / 4, f.heightAt(x, z) - 0.12);
 
-    if (snap) { this.pos.y = ground; this.groundPrev = ground; this.vy = 0; }
+    if (snap) { this.airTop = null; this.pos.y = ground; this.groundPrev = ground; this.vy = 0; }
     else {
       this.vy -= GRAVITY * 1.4 * dt;
       const ny = this.pos.y + this.vy * dt;
       if (ny <= ground + 0.03) {
         this.landing = !this.grounded && this.vy < -3 ? -this.vy : 0;
+        this.fell = this.airTop === null ? 0 : this.airTop - ground; this.airTop = null;
         this.grounded = true;
         this.vy = clamp((ground - this.groundPrev) / dt, -9, 5);
         this.pos.y = this.pos.y < ground ? damp(this.pos.y, ground, 22, dt) : ground;
-      } else { this.pos.y = ny; this.grounded = false; }
+      } else { this.airTop = Math.max(this.airTop ?? ny, this.pos.y, ny); this.pos.y = ny; this.grounded = false; this.fell = 0; }
       this.groundPrev = ground;
     }
 
@@ -273,12 +289,15 @@ export class TankSim {
     this.turretYaw = wrapAngle(this.turretYaw + clamp(diff, -t.traverse * dt, t.traverse * dt));
     this.turretRate = Math.abs(diff) < 0.01 ? 0 : wrapAngle(this.turretYaw - old) / dt;
     this.gunPitch = approach(this.gunPitch, clamp(wantPitch, g.minPitch, g.maxPitch), g.elevation * dt);
+    this.tooLow = wantPitch < g.minPitch - 0.012; // níž už dělo sklonit nejde
     this.aimError = Math.hypot(wrapAngle(wantYaw - this.turretYaw), wantPitch - this.gunPitch);
   }
 
   get shellSpeed() { return this.config.gun.arc ? this.charge || 60 : this.config.gun.velocity; }
   get shellGravity() { return this.config.gun.gravity || GRAVITY; }
-  canFire() { return this.alive && this.reload <= 0; }
+  /** Voda sahá nad korbu až k věži: motor nemá vzduch a nejde střílet */
+  get sunk() { return this.inWater > this.config.turret.pivot[1] + 0.3; }
+  canFire() { return this.alive && this.reload <= 0 && !this.sunk; }
 
   /** Okamžitě opraví všechny vyřazené části. Životy nepřidává. */
   tryRepair() {

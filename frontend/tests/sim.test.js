@@ -9,6 +9,7 @@ import { TankSim, makeCommand } from '../src/tank/TankSim.js';
 import { TANKS, getTank } from '../src/tank/TankRegistry.js';
 import { Training, TRAINING } from '../src/game/Training.js';
 import { applyCondition, pickCondition, CONDITION_IDS } from '../src/environment/conditions.js';
+import { ramDamage, faceTo } from '../src/physics/ramming.js';
 import { encodeSnapshot, applySnapshot, encodeCommand, decodeCommand } from '../src/multiplayer/protocol.js';
 
 const maps = Object.fromEntries(MAPS.map((m) => [m.id, () => buildMapData(m)]));
@@ -55,7 +56,7 @@ test('dělostřelectvo trefí bod obloukem, stíhač bez věže má omezený odm
 test('každý tank: úplná konfigurace a vlastní model', async () => {
   const { MODELS } = await import('../src/tank/models/index.js'); const { Kit } = await import('../src/tank/kit.js'); const sizes = new Set();
   for (const c of TANKS) {
-    const m = MODELS[c.id]; assert.ok(m?.build && m.paint, c.id); const k = new Kit(c), g = m.build(k), parts = k.finish();
+    const m = MODELS[c.id]; assert.ok(m?.build && m.paint, c.id); const k = new Kit(c), g = k.model(m), parts = k.finish();
     for (const n of ['hull', 'turret', 'gun', 'barrel']) assert.ok(parts[n], `${c.id} ${n}`); let n = 0; for (const q of Object.values(parts)) for (const geo of Object.values(q)) for (const v of geo.attributes.position.array) n += Math.round(Math.abs(v) * 1000);
     assert.ok(!sizes.has(n), `${c.id} má stejný model jako jiný tank`); sizes.add(n); assert.ok(g.wheels.length >= 5);
     for (const v of [c.stats.hp, c.stats.speed, c.gun.damage, c.gun.reload, c.armor.hull.front, c.hitbox.hull.h]) assert.ok(v > 0, c.id);
@@ -189,4 +190,50 @@ test('zničení: zapíše, kdo a kam trefil', () => {
   const m = new Match({ map: maps.pevnost(), humans: [{ id: 'p', tank: 'vosa' }], enemies: 1, seed: 8 }); m.bots.length = 0; const [p, e] = m.tanks; p.spawn(0, 0, 0, m.world); p.hp = 1;
   for (let i = 0; i < 20 && p.alive; i++) { m.projectiles.push({ id: i, owner: e.id, team: 1, pos: new Vector3(12, p.pos.y + 1, 0), vel: new Vector3(-800, 0, 0), life: 1, muzzle: new Vector3(60, 5, 0) }); for (let s = 0; s < Math.ceil(0.05 / TICK) && p.alive; s++) m.step(); }
   assert.equal(p.alive, false); assert.equal(p.death.by, e.id); assert.equal(p.death.face, 'side'); assert.equal(p.death.from.x, 60); assert.ok(p.death.armor > 0 && p.death.effective >= p.death.armor && p.death.pen > 0); assert.equal(m.reason, 'dead');
+});
+
+const arena = (list, field = flat) => { const m = new Match({ map: maps.udoli(), humans: list.map(([tank, team], i) => ({ id: `t${i}`, tank, team })), enemies: 0, mode: 'pvp', seed: 4 }); Object.assign(m.world, { field, collision: flatWorld.collision }); m.tanks.forEach((t, i) => { const [, , x, z, yaw] = list[i]; t.spawn(x, z, yaw, m.world); }); return m; };
+const go = (m, s, cmds = {}) => { const ev = []; for (let i = 0; i < s / TICK; i++) { m.step(new Map(Object.entries(cmds).map(([k, c]) => [k, { ...makeCommand(), ...c }])), TICK); ev.push(...m.drain()); } return ev; };
+test('náraz: rozhoduje hmotnost, rychlost a strana, spojenec se jen odstrčí', () => {
+  let m = arena([['taran', 0, 0, 0, 0], ['vosa', 1, 0, 30, 1.5708]]), [a, b] = m.tanks, ev = go(m, 5, { t0: { throttle: 1 } });
+  assert.ok(ev.some((e) => e.type === 'bump') && ev.some((e) => e.result === 'ram' && e.target === 't1')); assert.ok(b.maxHp - b.hp > b.maxHp * 0.25, `lehký ${b.hp}/${b.maxHp}`); assert.ok(a.maxHp - a.hp < a.maxHp * 0.03); assert.ok(b.pos.z > 32, 'odhodí ho'); assert.equal(a.stats.damage, b.stats.taken); assert.equal(a.stats.hits, 0);
+  m = arena([['taran', 0, 0, 0, 0], ['vosa', 0, 0, 30, 1.5708], ['vosa', 1, 300, 0, 0]]); go(m, 5, { t0: { throttle: 1 } }); assert.equal(m.tanks[1].hp, m.tanks[1].maxHp); assert.ok(m.tanks[1].pos.z > 32);
+  const x = new TankSim('x', getTank('dogge')), y = new TankSim('y', getTank('dogge')); assert.equal(faceTo(x, 0, 1), 'front'); assert.equal(faceTo(x, 1, 0), 'side'); assert.equal(faceTo(x, 0, -1), 'rear');
+  assert.equal(ramDamage(x, y, 3, 0, 1), 0); assert.ok(ramDamage(x, y, 12, 1, 0) > ramDamage(x, y, 12, 0, 1) * 1.5); assert.ok(ramDamage(x, y, 12, 1, 0) > ramDamage(x, y, 6, 1, 0) * 3); assert.ok(ramDamage(x, y, 99, 1, 0) <= x.maxHp * 0.4);
+});
+test('náraz mimo střed tank stočí a stojící tanky v kontaktu si neubližují', () => {
+  let m = arena([['eber', 0, 2.2, 0, 0], ['habicht', 1, 0, 26, 1.5708]]), b = m.tanks[1]; const y = b.yaw; go(m, 4, { t0: { throttle: 1 } }); assert.ok(Math.abs(b.yaw - y) > 0.08, `stočení ${b.yaw - y}`);
+  m = arena([['eber', 0, 0, 0, 0], ['habicht', 1, 0, 5.2, 1.5708]]); go(m, 4, { t0: { throttle: 1 } }); assert.equal(m.tanks[1].hp, m.tanks[1].maxHp, 'tlačení neubližuje');
+});
+test('zpětný ráz: výstřel tankem cukne dozadu, těžkým míň', () => {
+  const kick = (id) => { const m = arena([[id, 0, 0, 0, 0], ['vosa', 1, 0, 300, 0]]), t = m.tanks[0], aim = new Vector3(0, 1.5, 200); go(m, 2, { t0: { aim } }); const z = t.pos.z; go(m, 1, { t0: { aim, fire: true } }); return z - t.pos.z; };
+  const light = kick('habicht'), heavy = kick('koloss'); assert.ok(light > 0.005 && light < 0.6, `${light}`); assert.ok(heavy > 0 && heavy < light, `${heavy}`);
+});
+test('pád ze srázu ublíží, ale nezničí; malý hrbol nevadí', () => {
+  const cliff = (h) => ({ ...flat, heightAt: (x, z) => (z < 40 ? h : 0) });
+  let m = arena([['dogge', 0, 0, 0, 0], ['vosa', 1, 200, 0, 0]], cliff(5)), ev = go(m, 8, { t0: { throttle: 1 } }), t = m.tanks[0]; const f = ev.filter((e) => e.type === 'fall'); assert.equal(f.length, 1); assert.ok(t.hp < t.maxHp && t.hp > t.maxHp * 0.6);
+  m = arena([['dogge', 0, 0, 0, 0], ['vosa', 1, 200, 0, 0]], cliff(1)); go(m, 8, { t0: { throttle: 1 } }); assert.equal(m.tanks[0].hp, m.tanks[0].maxHp);
+  m = arena([['dogge', 0, 0, 0, 0], ['vosa', 1, 200, 0, 0]], cliff(5)); m.tanks[0].hp = 3; go(m, 8, { t0: { throttle: 1 } }); assert.ok(m.tanks[0].alive && m.tanks[0].hp >= 1);
+});
+test('led: v zatáčce tank dál klouže původním směrem, na trávě ne', () => {
+  const slip = (ice) => { const t = new TankSim('x', getTank('habicht')), w = { ...flatWorld, field: { ...flat, iceAt: () => ice } }; t.spawn(0, 0, 0, w); drive(t, { throttle: 1 }, 12, w); drive(t, { throttle: 1, steer: 1 }, 1, w); return Math.hypot(t.push.x, t.push.z); };
+  assert.ok(slip(true) > 1.5, `${slip(true)}`); assert.ok(slip(false) < 0.01);
+});
+
+test('voda: brod vydrží, potopený tank se po osmi vteřinách utopí, kdo stihne vyjet, přežije', () => {
+  const lake = (d) => ({ ...flat, water: 0, heightAt: (x, z) => (Math.abs(x) > 100 ? 1 : -d * Math.min(1, Math.max(0, (z - 10) / 15))) });
+  let m = arena([['dogge', 0, 0, 0, 0], ['vosa', 1, 200, 0, 0]], lake(1.2)); go(m, 20, { t0: { throttle: 1 } }); assert.ok(m.tanks[0].alive && !m.tanks[0].sunk, 'brod');
+  m = arena([['dogge', 0, 0, 0, 0], ['vosa', 1, 200, 0, 0]], lake(4)); let ev = go(m, 6, { t0: { throttle: 1 } }); const t = m.tanks[0]; assert.ok(t.alive && t.sunk && !t.canFire()); const left = t.drown; assert.ok(left > 0.5 && left < 8);
+  ev = go(m, 8, { t0: {} }); assert.ok(!t.alive); assert.ok(ev.some((e) => e.type === 'destroyed' && e.drown && e.by === 't0')); assert.equal(m.tanks[1].stats.kills, 0); assert.equal(m.state, 'won');
+  m = arena([['dogge', 0, 0, 0, 0], ['vosa', 1, 200, 0, 0]], lake(4)); for (let i = 0; i < 40 && !m.tanks[0].sunk; i++) go(m, 0.2, { t0: { throttle: 1 } }); go(m, 0.7, { t0: { throttle: 1 } }); assert.ok(m.tanks[0].sunk); go(m, 9, { t0: { throttle: -1 } }); assert.ok(m.tanks[0].alive && m.tanks[0].drown === 0, 'vycouval');
+  // kdo soupeře do vody dostane, má ho na kontě
+  m = arena([['dogge', 0, 0, 60, 0], ['vosa', 1, 200, 0, 0]], lake(4)); m.tanks[0].lastHitBy = 't1'; m.tanks[0].lastHitTime = 5; go(m, 9); assert.equal(m.tanks[1].stats.kills, 1);
+});
+test('úprava rozměrů podle předloh platí stejně pro model, zásahovou plochu i ústí děla', async () => {
+  const { Kit } = await import('../src/tank/kit.js'), { MODELS } = await import('../src/tank/models/index.js');
+  for (const c of TANKS.filter((t) => t.fit)) {
+    const k = new Kit(c); k.model(MODELS[c.id]); const parts = k.finish(), span = (node, a) => { let lo = 99, hi = -99; for (const g of Object.values(parts[node])) { const P = g.attributes.position.array; for (let i = a; i < P.length; i += 3) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]); } } return [lo, hi]; };
+    assert.ok(Math.abs(span('barrel', 2)[1] - c.gun.length) < 0.12, `${c.id} hlaveň ${span('barrel', 2)[1].toFixed(2)} / ${c.gun.length}`);
+    const [a, b] = span('hull', 2); assert.ok(Math.abs(b - a - c.dims.length) < c.dims.length * 0.16, `${c.id} délka ${(b - a).toFixed(2)} / ${c.dims.length}`); assert.ok(c.hitbox.hull.l <= c.dims.length && c.hitbox.hull.w <= c.dims.width, c.id);
+  }
 });

@@ -1,7 +1,7 @@
 // Bojový HUD: stav tanku, zaměřovač, minimapa, hlášení, značky nad tanky.
 import * as THREE from 'three';
 import { tr, inline } from '../i18n.js';
-import { SHELLS } from '../tank/TankSim.js';
+import { DROWN, SHELLS } from '../tank/TankSim.js';
 import { LINES, SPEAKER } from './crew.js';
 const $ = (s, r = document) => r.querySelector(s);
 const _v = new THREE.Vector3();
@@ -11,9 +11,11 @@ const TIP = {
   he: 'Tříštivá střela ubližuje i přes pancíř. S málem životů zůstaňte v krytu.',
   rear: 'Záď je nejslabší místo tanku. Nenechte se objet a hlídejte si mapu.',
   side: 'Bok má slabý pancíř. Natáčejte k soupeři čelo a za rohem vykukujte jen kousek.',
+  ram: 'Těžký tank vás dokáže rozmáčknout. Uhněte mu z cesty, nebo mu nastavte čelo, nikdy bok.',
+  water: 'Když voda sahá až k věži, máte osm vteřin. Hned couvejte ke břehu.',
   front: 'Soupeř prorazil i čelo. Postavte korbu šikmo, schovejte ji za překážku a ukazujte jen věž.',
 };
-const RESULT = { pen: 'Průstřel', bounce: 'Pancíř neprostřelen', ricochet: 'Střela se odrazila', splash: 'Tlaková vlna', he: 'Tříštivý zásah' };
+const RESULT = { pen: 'Průstřel', bounce: 'Pancíř neprostřelen', ricochet: 'Střela se odrazila', splash: 'Tlaková vlna', he: 'Tříštivý zásah', ram: 'Náraz' };
 const BROKEN = { track: ['Přetržený pás', 'Pás'], engine: ['Poškozený motor', 'Motor'], gun: ['Poškozené dělo', 'Dělo'] };
 
 /** Hotové zprávy online: první tři jen týmu, zbylé všem. Pořadí musí sedět se serverem. */
@@ -23,7 +25,7 @@ export class Hud {
     this.root = root;
     root.innerHTML = `
       <canvas class="reticle"></canvas><div class="markers"></div>
-      <div class="compass" aria-hidden="true"><i class="needle"></i>${Array.from({ length: 24 }, (_, i) => `<span data-a="${i * 15}" class="${i % 3 ? '' : i % 6 ? 'mid' : 'main'}"></span>`).join('')}<div class="blips"></div></div>
+      <div class="compass" aria-hidden="true"><i class="needle"></i>${Array.from({ length: 24 }, (_, i) => `<span data-a="${i * 15}" class="${i % 3 ? '' : i % 6 ? 'mid' : 'pole'}"></span>`).join('')}<div class="blips"></div></div>
       <div class="hud-top"><div class="tally ally"><b></b><span data-tr="Vlastní"></span></div><div class="clock"></div><div class="tally foe"><b></b><span data-tr="Protivník"></span></div></div>
       <div class="zone"><span></span><i><b></b></i></div>
       <div class="hud-score"><b>0</b><span data-tr="skóre"></span></div>
@@ -44,10 +46,13 @@ export class Hud {
 
   feed(text, cls = '') { const d = document.createElement('div'); d.className = `msg ${cls}`; d.textContent = text; this.el.feed.prepend(d); while (this.el.feed.children.length > 5) this.el.feed.lastChild.remove(); setTimeout(() => d.classList.add('out'), 4500); setTimeout(() => d.remove(), 5200); }
   callout(text, cls) { const c = this.el.callout; c.textContent = text; c.className = 'callout'; void c.offsetWidth; c.className = `callout show ${cls}`; }
+  /** Pád z výšky */
+  onFall(e) { this.feed(tr('Tvrdý dopad: −{n}', { n: e.damage }), 'bad'); this.#flash(); }
+  #flash() { this.el.vignette.classList.remove('hit'); void this.el.vignette.offsetWidth; this.el.vignette.classList.add('hit'); }
   onImpact(e) {
     const me = this.match.playerId, t = e.target && this.match.byId.get(e.target); if (!t || e.result === 'wreck') return;
-    if (e.shooter === me && t.team !== this.match.player.team) this.say({ pen: 'pen', he: 'pen', bounce: 'bounce', ricochet: 'rico' }[e.result] || 'pen'); if (e.shooter === me) this.callout(e.damage ? `${tr(RESULT[e.result])}  −${e.damage}` : tr(RESULT[e.result]), e.result);
-    if (e.target === me) { this.say(e.damage ? 'hurt' : 'held'); this.hitAt = { dir: t.lastHitDir, t: 2.2 }; const s = this.match.byId.get(e.shooter); this.feed(e.damage ? tr('{t} vás zasáhl: −{n}', { t: tr(s.name), n: e.damage }) : tr('Pancíř odolal střele ({t})', { t: tr(s.name) }), e.damage ? 'bad' : 'good'); if (e.damage) { this.el.vignette.classList.remove('hit'); void this.el.vignette.offsetWidth; this.el.vignette.classList.add('hit'); } }
+    if (e.shooter === me && e.result !== 'ram' && t.team !== this.match.player.team) this.say({ pen: 'pen', he: 'pen', bounce: 'bounce', ricochet: 'rico' }[e.result] || 'pen'); if (e.shooter === me) this.callout(e.damage ? `${tr(RESULT[e.result])}  −${e.damage}` : tr(RESULT[e.result]), e.result);
+    if (e.target === me) { if (e.result !== 'ram') this.say(e.damage ? 'hurt' : 'held'); this.hitAt = { dir: this.online && e.dir ? Math.atan2(-e.dir.x, -e.dir.z) : t.lastHitDir, t: 2.2 }; const s = this.match.byId.get(e.shooter); this.feed(e.result === 'ram' ? tr('Srážka ({t}): −{n}', { t: tr(s.name), n: e.damage }) : e.damage ? tr('{t} vás zasáhl: −{n}', { t: tr(s.name), n: e.damage }) : tr('Pancíř odolal střele ({t})', { t: tr(s.name) }), e.damage ? 'bad' : 'good'); if (e.damage) this.#flash(); }
   }
   /** Hláška posádky. Důležitější přeruší méně důležitou, stejná se neopakuje pořád dokola. */
   say(key, name = null) {
@@ -91,9 +96,9 @@ export class Hud {
   /** Co hráče zničilo a jak se tomu příště vyhnout */
   kill(d, m) {
     const K = this.el.kill; K.hidden = !d; this.root.classList.toggle('cine', !!d); if (!d) return; const s = m.byId.get(d.by), far = Math.round((d.from || s.pos).distanceTo(m.player.pos));
-    const art = d.arc || d.splash, tip = TIP[art ? 'art' : d.shell === 'he' ? 'he' : d.face] || TIP.side;
+    const art = d.arc || d.splash, tip = TIP[d.drown ? 'water' : d.ram ? 'ram' : art ? 'art' : d.shell === 'he' ? 'he' : d.face] || TIP.side;
     K.innerHTML = '<h2></h2><h3></h3><p class="facts"></p><p class="tip"></p><small></small>'; const [h, g, a, t, k] = K.children;
-    h.textContent = tr('Zničil vás {t}', { t: tr(s.name) }); g.textContent = tr('{t}, {n} m', { t: s.config.name, n: far }); a.textContent = art ? tr('Zásah dělostřelectva') : tr('Zásah: {z}, {f}. Pancíř {a} mm, pod úhlem {e} mm, průbojnost střely {p} mm.', { z: tr(ZONE[d.zone]), f: tr(FACE[d.face]), a: d.armor, e: d.effective, p: d.pen }); t.textContent = tr(tip); k.textContent = tr('Mezerník nebo kliknutí přeskočí');
+    h.textContent = d.drown ? tr('Tank se utopil') : tr('Zničil vás {t}', { t: tr(s.name) }); g.textContent = d.drown ? m.player.config.name : d.ram ? s.config.name : tr('{t}, {n} m', { t: s.config.name, n: far }); a.textContent = d.drown ? tr('Voda zalila motor.') : d.ram ? tr('Smrtelný náraz') : art ? tr('Zásah dělostřelectva') : tr('Zásah: {z}, {f}. Pancíř {a} mm, pod úhlem {e} mm, průbojnost střely {p} mm.', { z: tr(ZONE[d.zone]), f: tr(FACE[d.face]), a: d.armor, e: d.effective, p: d.pen }); t.textContent = tr(tip); k.textContent = tr('Mezerník nebo kliknutí přeskočí');
   }
   onModule(e) {
     const me = this.match.playerId, [text, name] = BROKEN[e.module];
@@ -118,7 +123,7 @@ export class Hud {
     const k = this.baseMark; if (!b) { k.style.display = 'none'; return; }
     _v.set(b.x, m.world.field.heightAt(b.x, b.z) + 11, b.z); const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z); _v.project(cam); const vis = d > r && _v.z < 1 && Math.abs(_v.x) < 1.02 && Math.abs(_v.y) < 1.05; k.style.display = vis ? '' : 'none'; if (vis) { k.style.transform = `translate(${((_v.x + 1) / 2 * this.w).toFixed(1)}px,${((1 - _v.y) / 2 * this.h).toFixed(1)}px) translate(-50%,-100%)`; const s = `${Math.round(d)} m`; if (k.lastChild.textContent !== s) k.lastChild.textContent = s; }
   }
-  onDestroyed(e) { const a = this.match.byId.get(e.by), b = this.match.byId.get(e.id); this.feed(tr('{a} zničil: {b} ({t})', { a: tr(a.name), b: tr(b.name), t: b.config.name }), b.team === this.match.player.team ? 'bad' : 'good'); if (e.by === this.match.playerId && b.team !== this.match.player.team) this.say('kill'); else if (b.team === this.match.player.team && e.id !== this.match.playerId) this.say('ally'); }
+  onDestroyed(e) { const a = this.match.byId.get(e.by), b = this.match.byId.get(e.id); const q = { a: tr(a.name), b: tr(b.name), t: b.config.name }; this.feed(e.drown ? tr('Utopil se: {b} ({t})', q) : tr('{a} zničil: {b} ({t})', q), b.team === this.match.player.team ? 'bad' : 'good'); if (e.by === this.match.playerId && b.team !== this.match.player.team) this.say('kill'); else if (b.team === this.match.player.team && e.id !== this.match.playerId) this.say('ally'); }
 
   update(dt, { cam, rig, aim, gun, fps }) {
     const m = this.match, p = m.player;
@@ -131,7 +136,7 @@ export class Hud {
     this.#text('repair b', p.repairCooldown > 0 ? `${Math.ceil(p.repairCooldown)} s` : ''); this.el.repair.classList.toggle('off', p.repairCooldown > 0 || !bad.length); this.el.repair.classList.toggle('need', bad.length > 0 && p.repairCooldown <= 0);
     const mods = bad.map((k) => `<span>${tr(BROKEN[k][1])} ${Math.ceil(p.modules[k])} s</span>`).join(''); if (mods !== this.modsHtml) this.el.mods.innerHTML = this.modsHtml = mods;
     if (this.shellOn !== p.shell) { this.shellOn = p.shell; [...this.el.shells.children].forEach((c, i) => c.classList.toggle('on', i === p.shell)); } this.#zone(m, p, cam); this.#text('fps', fps || '');
-    const lim = m.world.field.playHalf; this.#text('warn', tr(Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > lim - 6 ? 'Hranice bojiště' : p.config.turret.limit && p.alive && p.aimError > 0.05 && Math.abs(Math.abs(p.turretYaw) - p.config.turret.limit) < 0.01 ? 'Natočte korbu k cíli' : p.inWater > 0.9 ? 'Hluboká voda' : ''));
+    const lim = m.world.field.playHalf; this.#text('warn', p.alive && p.sunk ? tr('Voda zaplavuje motor, vyjeďte! {n} s', { n: Math.max(1, Math.ceil(DROWN - p.drown)) }) : tr(Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > lim - 6 ? 'Hranice bojiště' : p.config.turret.limit && p.alive && p.aimError > 0.05 && Math.abs(Math.abs(p.turretYaw) - p.config.turret.limit) < 0.01 ? 'Natočte korbu k cíli' : p.alive && p.tooLow && !p.config.gun.arc && aim.dist > 14 ? 'Níž dělo sklonit nejde' : p.inWater > 0.9 ? 'Hluboká voda' : ''));
     this.#spot(dt, p); this.#reticle(cam, rig, aim, gun, p); this.#marks(cam, p); this.#silhouette(p, rig.yaw); this.#compass(p, rig.yaw, m); this.miniT -= dt; if (this.miniT <= 0) { this.miniT = 0.05; this.#minimap(p, rig.yaw); }
     if (this.radioOn && (this.radioT -= dt) <= 0) this.radio(false); for (const [id, c] of this.calls) if ((c.t -= dt) <= 0) this.calls.delete(id);
     if (this.hitAt) { this.hitAt.t -= dt; const s = this.el.hitdir.style; s.opacity = Math.max(0, Math.min(1, this.hitAt.t)); s.transform = `translate(-50%,-50%) rotate(${rig.yaw - this.hitAt.dir}rad)`; if (this.hitAt.t <= 0) this.hitAt = null; }

@@ -2,12 +2,13 @@
 // Nezávisí na DOM ani na vykreslování – stejná třída poběží i na serveru.
 
 import { Vector3 } from 'three';
-import { TankSim, GRAVITY, SHELLS, makeCommand } from '../tank/TankSim.js';
+import { DROWN, TankSim, GRAVITY, SHELLS, makeCommand } from '../tank/TankSim.js';
 import { getTank, tanksAround } from '../tank/TankRegistry.js';
 import { applyUpgrades } from '../progress/upgrades.js';
 import { AIController, DIFFICULTY } from '../ai/AIController.js';
 import { collapseObject } from '../environment/objectDefs.js';
 import { CollisionWorld } from '../physics/CollisionWorld.js';
+import { RAM_MIN, collide, ramDamage } from '../physics/ramming.js';
 import { Base } from './Base.js';
 import { makeRules, NO_BASE, TIME } from './Rules.js';
 import { CONDITIONS } from '../environment/conditions.js';
@@ -17,18 +18,22 @@ export const TICK_HZ = 144;
 export const TICK = 1 / TICK_HZ;
 /** Dva tanky se odtlačí podle hmotnosti. both = false posune jen první (online se druhý řídí serverem) */
 export function separatePair(a, b, rub, both = true) {
-  if (a.pos.distanceToSquared(b.pos) > 144) return;
+  if (a.pos.distanceToSquared(b.pos) > 225) return null; let hit = null;
   for (const ca of a.circles()) for (const cb of b.circles()) {
     const dx = ca.x - cb.x, dz = ca.z - cb.z, d = Math.hypot(dx, dz) || 0.01, m = ca.r + cb.r;
     if (d >= m) continue;
     const ma = a.alive ? a.config.stats.mass : a.config.stats.mass * 3;
     const mb = b.alive ? b.config.stats.mass : b.config.stats.mass * 3;
+    if (!hit || m - d > hit.deep) hit = { deep: m - d, x: -dx / d, z: -dz / d, at: { x: cb.x + dx / d * cb.r, z: cb.z + dz / d * cb.r } };
     const k = (m - d) / d, wa = mb / (ma + mb);
     a.pos.x += dx * k * wa * 0.5; a.pos.z += dz * k * wa * 0.5; a.speed *= rub;
     if (!both) continue;
     b.pos.x -= dx * k * (1 - wa) * 0.5; b.pos.z -= dz * k * (1 - wa) * 0.5; b.speed *= rub;
   }
+  return hit;
 }
+/** Od kolika metrů se průstřel počítá jako dálkový (denní úkoly) */
+export const FAR = 150;
 const NAMES = ['Havran', 'Jestřáb', 'Medvěd', 'Kanec', 'Zmije', 'Vlk', 'Sokol', 'Jezevec', 'Orel', 'Krkavec', 'Kuna', 'Los'];
 
 export class Match {
@@ -40,7 +45,7 @@ export class Match {
     this.timeLimit = timeLimit ?? TIME[mode] ?? 600; this.mode = mode;
     this.tanks = [];
     this.byId = new Map();
-    this.projectiles = [];
+    this.projectiles = []; this.rams = new Map();
     this.events = [];
     this.bots = [];
     this.state = 'running'; // running | won | lost | draw
@@ -158,6 +163,9 @@ export class Match {
     for (const t of this.tanks) {
       const cmd = botCmd.get(t.id) || (active && commands.get(t.id)) || makeCommand();
       t.step(dt, cmd, this.world, onBreak);
+      if (t.alive && t.drown >= DROWN && active) this.#drown(t);
+      if (t.alive && t.fell > 2.2 && t.inWater < 1 && active) this.#fall(t); t.fell = 0;
+      if (t.alive && t.bump > 5 && this.time - (this.rams.get(t.id) ?? -9) > 1) { this.rams.set(t.id, this.time); this.events.push({ type: 'bump', id: t.id, pos: t.pos.clone().setY(t.pos.y + 0.8), v: t.bump }); }
       if (cmd.repair) {
         const r = t.tryRepair();
         if (r) this.events.push({ type: 'repair', id: t.id, fixed: r });
@@ -183,6 +191,7 @@ export class Match {
     // startujeme od čepu děla, aby hlaveň zabořená do zdi nestřílela skrz
     const start = t.gunPivot(new Vector3());
     this.projectiles.push({ id: this.nextProjectile++, owner: t.id, team: t.team, pos: start, vel: dir.clone().multiplyScalar(t.shellSpeed * (g.arc ? 1 + this.rng.gauss() * 0.3 * t.dispersion : 1)), g: t.shellGravity, life: 14, born: this.time, muzzle: pos.clone(), shell: g.arc ? 0 : t.shell });
+    const kick = Math.min(1.2, g.damage * 0.1 / t.config.stats.mass); t.shove(-dir.x * kick, -dir.z * kick); // zpětný ráz
     t.reload = g.reload;
     t.dispersion = Math.min(t.dispersion + g.dispersion * 3.5, g.dispersion * 7);
     t.stats.shots++;
@@ -197,7 +206,9 @@ export class Match {
       const sp = p.vel.length();
       let left = sp * dt;
       dir.copy(p.vel).divideScalar(sp);
-      const hit = this.world.collision.raycast(p.pos, dir, left, { step: 0.8, trees: 'ignore' });
+      let hit = this.world.collision.raycast(p.pos, dir, left, { step: 0.8, trees: 'ignore' });
+      // tenké věci (plot, lampa) střela rozbije a letí dál
+      for (let i = 0; i < 4 && hit.type === 'object' && hit.collider.breakable && hit.collider.breakable <= 1; i++) { this.#damageObject(hit.collider, 1e6, dir, this.byId.get(p.owner)); hit.collider.active = false; hit = this.world.collision.raycast(p.pos, dir, left, { step: 0.8, trees: 'ignore' }); }
       let best = hit.type ? { kind: hit.type, t: hit.t, normal: hit.normal, collider: hit.collider } : null;
       for (const t of this.tanks) {
         if (t.id === p.owner) continue;
@@ -221,7 +232,7 @@ export class Match {
     const S = SHELLS[p.shell || 0], he = S.id === 'he';
     if (b.kind === 'object') this.#damageObject(b.collider, shooter.config.gun.damage * S.object, dir, shooter);
     if (b.kind === 'tank') {
-      const t = b.tank, g = shooter.config.gun;
+      const t = b.tank, g = shooter.config.gun, jolt = Math.min(1, g.damage * 0.06 / t.config.stats.mass); t.shove(dir.x * jolt, dir.z * jolt, p.pos);
       ev.target = t.id; ev.zone = b.h.zone; ev.face = b.h.face;
       if (!t.alive) ev.result = 'wreck';
       else {
@@ -239,7 +250,7 @@ export class Match {
         } else if (pen < effective) ev.result = 'bounce';
         else {
           ev.result = 'pen';
-          shooter.stats.pens++;
+          shooter.stats.pens++; if (shooter.pos.distanceTo(p.pos) >= FAR) shooter.stats.far++;
           ev.damage = friendly ? 0 : this.#hurt(t, shooter, g.damage * S.damage * this.rng.range(0.85, 1.15));
         }
         if (!friendly) {
@@ -317,8 +328,35 @@ export class Match {
   #separateTanks(dt) {
     const T = this.tanks, rub = 0.97 ** (60 * dt); // tření nezávislé na délce kroku
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
-      separatePair(T[i], T[j], rub);
+      const a = T[i], b = T[j], hit = separatePair(a, b, rub); if (hit) this.#ram(a, b, hit);
     }
+  }
+  /** Náraz dvou tanků: předají si hybnost a při větší rychlosti si ublíží. Spojenci se jen odstrčí. */
+  #ram(a, b, hit) {
+    const key = `${a.id}|${b.id}`, v = collide(a, b, hit, hit.at); if (v < RAM_MIN || this.time - (this.rams.get(key) ?? -9) < 1) return; this.rams.set(key, this.time);
+    const pos = new Vector3(hit.at.x, (a.pos.y + b.pos.y) / 2 + 1, hit.at.z); this.events.push({ type: 'bump', id: a.id, other: b.id, pos, v });
+    if (a.team === b.team || !a.alive || !b.alive || this.state !== 'running') return;
+    // obě rány se spočítají naráz, ať nezáleží na pořadí
+    const L = [[a, b, 1], [b, a, -1]].map(([t, by, s]) => ({ t, by, s, dmg: ramDamage(t, by, v, hit.x * s, hit.z * s) }));
+    for (const { t, by, s, dmg } of L) {
+      this.shot = { by: by.id, splash: true, ram: true }; const n = dmg >= 1 ? this.#hurt(t, by, dmg) : 0; this.shot = null; if (!n) continue;
+      t.lastHitBy = by.id; t.lastHitTime = this.time; t.lastHitDir = Math.atan2(hit.x * s, hit.z * s);
+      this.events.push({ type: 'impact', kind: 'tank', result: 'ram', damage: n, target: t.id, shooter: by.id, pos: pos.clone(), normal: { x: hit.x * s, y: 0, z: hit.z * s }, dir: { x: -hit.x * s, y: 0, z: -hit.z * s } });
+      if (t.alive && n > t.maxHp * 0.08 && this.rng() < 0.3) this.#knock(t, by, 'track', this.rng() < 0.5 ? 1 : -1);
+    }
+  }
+  /** Utopený tank je vyřazený. Když ho do vody nedávno strčil nebo zahnal soupeř, počítá se jemu. */
+  #drown(t) {
+    const by = this.time - t.lastHitTime < 12 ? this.byId.get(t.lastHitBy) : null, foe = by && by.team !== t.team ? by : null;
+    t.hp = 0; t.alive = false; t.death = { by: (foe || t).id, splash: true, drown: true };
+    if (foe) { foe.stats.kills++; foe.stats.score += 500; if (t.config.tier > foe.config.tier) foe.stats.bigger++; }
+    this.events.push({ type: 'destroyed', id: t.id, by: (foe || t).id, drown: true });
+  }
+  /** Pád z výšky ublíží a může přetrhnout pás, ale tank nezničí */
+  #fall(t) {
+    const n = Math.min(t.hp - 1, Math.round(t.maxHp * Math.min(0.35, (t.fell - 1.8) * 0.06))); if (n < 1) return; t.hp -= n; t.stats.taken += n;
+    this.events.push({ type: 'fall', id: t.id, damage: n, pos: t.pos.clone() });
+    if (t.fell > 3 && this.rng() < 0.5 && t.breakModule('track', this.rng() < 0.5 ? 1 : -1)) this.events.push({ type: 'module', id: t.id, module: 'track', on: true });
   }
 
   #checkEnd() {

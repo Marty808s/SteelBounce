@@ -70,7 +70,7 @@ export class Kit {
   constructor(config) {
     this.config = config;
     this.parts = new Map(); // `${uzel}|${materiál}` -> geometrie[]
-    this.decals = []; this.seams = []; this.keep = []; this.rivets = 0; this.guns = [];
+    this.decals = []; this.seams = []; this.keep = []; this.rivets = 0; this.guns = []; this.size = 1; this.wide = this.long = this.reach = 1;
     const t = config.turret.pivot, g = config.gun.pivot;
     this.baseY = { hull: 0, turret: t[1], gun: t[1] + g[1], barrel: t[1] + g[1] };
   }
@@ -78,7 +78,7 @@ export class Kit {
   add(node, mat, geo, color = '#ffffff') {
     if (this.only && !this.only.includes(node)) return this;
     if (this.isFine && !geo.userData.soft) { geo.computeBoundingSphere(); if (geo.boundingSphere.radius < 0.09) geo.userData.soft = true; } // šroubek není celý odřený
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    let g = geo.index ? geo.toNonIndexed() : geo.clone(); if (this.size !== 1 || this.wide !== 1 || this.long !== 1 || this.reach !== 1) { const q = this.size, h = node === 'hull'; g.scale(q * (h ? this.wide : 1), q, q * (h ? this.long : node === 'barrel' ? this.reach : 1)); }
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     const n = g.attributes.position.count, P = g.attributes.position, Nn = g.attributes.normal;
     const uv = new Float32Array(n * 2), col = new Float32Array(n * 3), hh = new Float32Array(n), c = new THREE.Color(color);
@@ -113,7 +113,7 @@ export class Kit {
 
   // ----- detaily -----
   hatch(node, x, y, z, r = 0.27, { ry = 0, tilt = 0 } = {}) {
-    if (node === 'hull') this.keep.push([x, z, r * 1.25]);
+    if (node === 'hull') this.keep.push([x * this.size * this.wide, z * this.size * this.long, r * 1.25 * this.size]);
     this.paint(node, at(cyl(r * 1.12, r * 1.12, 0.05, 'y', 20), x, y + 0.02, z, tilt)); this.paint(node, at(cyl(r, r * 0.95, 0.05, 'y', 20), x, y + 0.065, z, tilt));
     const a = ry * D;
     this.metal(node, at(box(0.16, 0.05, 0.08), x - Math.sin(a) * r, y + 0.07, z - Math.cos(a) * r, tilt, ry));
@@ -144,7 +144,18 @@ export class Kit {
     this.add(node, 'glass', at(box(0.15, 0.06, 0.02, 0.005), x + Math.sin(ry * D) * 0.07, y + 0.06, z + Math.cos(ry * D) * 0.07, 0, ry), '#20333a');
     this.fine(() => { const s = Math.sin(ry * D), c = Math.cos(ry * D); this.paint(node, at(cyl(0.15, 0.15, 0.018, 'y', 22), x, y + 0.008, z)); this.boltRing(node, x, y + 0.017, z, 0.13, 8, 0.01, ry * D); this.paint(node, at(box(0.23, 0.014, 0.19, 0.005), x + s * 0.015, y + 0.12, z + c * 0.015, -4, ry)); this.metal(node, at(box(0.172, 0.082, 0.012, 0.003), x + s * 0.066, y + 0.06, z + c * 0.066, 0, ry), '#161614'); });
   }
+  /** Plocha čelního plátu v místě (x, y): paprsek zepředu do toho, co už je z korby postavené */
+  plate(x, y, z) {
+    const S = this.size; x *= S * this.wide; y *= S; z *= S * this.long; let best = null; for (const g of this.parts.get('hull|paint') || []) { const P = g.attributes.position.array;
+    for (let i = 0; i < P.length; i += 9) {
+      const ax = P[i], ay = P[i + 1], bx = P[i + 3] - ax, by = P[i + 4] - ay, cx = P[i + 6] - ax, cy = P[i + 7] - ay, det = bx * cy - by * cx; if (Math.abs(det) < 1e-9) continue;
+      const u = ((x - ax) * cy - (y - ay) * cx) / det, v = (bx * (y - ay) - by * (x - ax)) / det; if (u < 0 || v < 0 || u + v > 1) continue;
+      const bz = P[i + 5] - P[i + 2], cz = P[i + 8] - P[i + 2], q = P[i + 2] + u * bz + v * cz; if (Math.abs(q - z) > 0.7 || (best && q <= best.z)) continue;
+      const n = new THREE.Vector3(by * cz - bz * cy, bz * cx - bx * cz, det).normalize(); if (n.z < 0) n.negate(); best = { z: q, n };
+    } } if (best) best.z /= S * this.long; return best;
+  }
   headlight(node, x, y, z, r = 0.1, guard = true) {
+    if (node === 'hull') { const f = this.plate(x, y - r * 0.6, z), q = f ? f.z - 0.035 : -9; if (q > z && q - z < 0.35) z = q; } // světlo nesmí být utopené v šikmém plátu
     this.paint(node, at(cyl(r * 0.6, r, 0.13, 'z', 14), x, y, z)); this.metal(node, at(cyl(0.02, 0.02, 0.12), x, y - r, z - 0.03));
     this.add(node, 'glass', at(cyl(r * 0.88, r * 0.88, 0.02, 'z', 14), x, y, z + 0.066), '#e8dfc0');
     if (guard) for (const s of [-1, 1]) this.metal(node, tube([[x + s * r * 1.3, y - r * 1.2, z + 0.1], [x + s * r * 1.3, y + r * 1.5, z + 0.12], [x + s * r * 1.3, y + r * 1.5, z - 0.12]], 0.011, 8, 5));
@@ -226,7 +237,14 @@ export class Kit {
   bore(z, r) { this.metal('barrel', at(cyl(r, r, 0.02, 'z', 16), 0, 0, z + 0.004), '#050505'); this.fine(() => { this.metal('barrel', at(ring(r * 1.06, r * 0.1, 'z', 28), 0, 0, z + 0.012), '#6e6a60'); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; this.metal('barrel', at(box(r * 0.12, r * 0.12, 0.01, 0.001), Math.sin(a) * r * 0.95, Math.cos(a) * r * 0.95, z + 0.012, 0, 0, -a / D), '#55524a'); } }); }
   /** Převezme z jiného modelu jen některé uzly (např. korbu) */
   from(model, ...nodes) { this.only = nodes; const gear = model.build(this); this.only = null; return gear; }
-  decal(node, x, y, z, ry, tilt = 0, size = 0.5, kind = 'number') { if (this.only && !this.only.includes(node)) return; this.decals.push({ node, x, y, z, ry, tilt, size, kind }); }
+  decal(node, x, y, z, ry, tilt = 0, size = 0.5, kind = 'number') { if (this.only && !this.only.includes(node)) return; const q = this.size; this.decals.push({ node, x: x * q * (node === 'hull' ? this.wide : 1), y: y * q, z: z * q * (node === 'hull' ? this.long : 1), ry, tilt, size: size * q, kind }); }
+  /** Postaví model tanku s úpravou rozměrů z fit.js; kola zůstanou kulatá, jen se rozestoupí */
+  model(m) {
+    const { w, l, g } = this.config.fit || { w: 1, l: 1, g: 1 }; this.wide = w; this.long = l; this.reach = g; const gear = m.build(this); this.wide = this.long = this.reach = 1;
+    if (w !== 1) { gear.trackX *= w; gear.trackWidth *= w; } if (l !== 1) for (const q of gear.wheels) q.z *= l; return gear;
+  }
+  /** Postaví model zmenšený na `s`, korbu navíc `w`krát širší; fn vrací podvozek */
+  scaled(s, w, fn) { this.size = s; this.wide = w; const g = fn(); this.size = this.wide = 1; for (const n of ['trackX', 'trackWidth', 'pitch', 'sag']) g[n] *= s; g.trackX *= w; g.trackWidth *= w; for (const w of g.wheels) for (const n of ['r', 'x', 'y', 'z']) if (w[n]) w[n] *= s; return g; }
 
   /** Kulomety posadí na střechu pod nimi, ať má věž jakýkoli tvar */
   settle() {

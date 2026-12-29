@@ -12,9 +12,9 @@ const humans = [{ id: 'a', tank: 'vosa', team: 0 }, { id: 'b', tank: 'vosa', tea
 const rowsOf = (m, acks) => new Map(m.tanks.map((t) => [t.id, { x: t.pos.x, y: t.pos.y, z: t.pos.z, qx: t.quat.x, qy: t.quat.y, qz: t.quat.z, qw: t.quat.w, yaw: t.yaw, speed: t.speed, turretYaw: t.turretYaw, gunPitch: t.gunPitch, hp: t.hp, reload: t.reload, shell: t.shell, alive: t.alive, ...t.modules, side: t.brokenSide, cooldown: t.repairCooldown, ack: acks.get(t.id)?.seq || 0, ackAge: acks.get(t.id)?.age || 0 }]));
 
 /** drive(čas, id) vrací povel; vzorky = co by hráč A viděl v každém snímku */
-export function simulate({ lag, jitter, seconds = 12, drive, seed = 3, onFrame = () => {} }) {
+export function simulate({ lag, jitter, seconds = 12, drive, seed = 3, onFrame = () => {}, place = null }) {
   const make = () => new Match({ map: buildMapData(getMap('udoli')), humans, enemies: 0, allies: 0, mode: 'pvp', seed: 5 });
-  const server = make(), client = make(); client.playerId = 'a'; const sync = new OnlineSync(client), rng = makeRng(seed);
+  const server = make(), client = make(); client.playerId = 'a'; if (place) for (const m of [server, client]) place(m); const sync = new OnlineSync(client), rng = makeRng(seed);
   const cmds = new Map(), acks = new Map(), up = [], down = []; let nextLoop = 0, nextPatch = 0, nextFrame = 0, nextSend = 0, acc = 0, lastLoop = 0, lastUp = 0, lastDown = 0;
   const wait = () => lag / 2 + rng() * jitter;
   for (let now = 0; now < seconds; now += 0.001) {
@@ -60,4 +60,13 @@ test('online: po zastavení je vlastní tank přesně tam, kde na serveru', () =
 test('online: tank se rozjede hned, nečeká na server', () => {
   let first = null; simulate({ lag: 0.2, jitter: 0, seconds: 3, drive: (t, id) => Object.assign(makeCommand(), { throttle: id === 'a' && t > 2 ? 1 : 0 }), onFrame: ({ now, client }) => { if (now > 2 && first === null && client.player.speed > 0.05) first = now - 2; } });
   assert.ok(first !== null && first < 0.05, `reakce za ${first}`);
+});
+
+for (const [name, lag, jitter] of [['internet', 0.06, 0.03], ['špatná síť', 0.16, 0.08]]) test(`online: náraz necuká a obě strany se shodnou (${name})`, () => {
+  const place = (m) => { const [a, b] = m.tanks, w = m.world; for (const t of m.tanks) t.turretYaw = 0; a.spawn(-150, -20, 0, w); b.spawn(-150, 12, 0, w); for (const c of w.collision.colliders) if (Math.hypot(c.x + 150, c.z) < 70) c.active = false; };
+  let was = null, worst = 0, hits = 0; const r = simulate({ lag, jitter, seconds: 12, place, drive: (t, id) => Object.assign(makeCommand(), id === 'a' && t < 7 ? { throttle: 1 } : { brake: true }), onFrame: ({ now, client, sync, events }) => {
+    const me = client.player, p = me.prev.pos.clone().lerp(me.pos, sync.alpha); if (was && now > 1) worst = Math.max(worst, Math.hypot(p.x - was.x, p.z - was.z) * 60); was = p; hits += events.filter((e) => e.type === 'bump').length;
+  } });
+  const [a, b] = r.server.tanks, [ca, cb] = r.client.tanks; assert.ok(hits > 0, 'náraz se ohlásí'); assert.ok(b.hp < b.maxHp && a.hp < a.maxHp && a.hp > b.hp, `${a.hp} ${b.hp}`);
+  assert.equal(ca.hp, a.hp); assert.equal(cb.hp, b.hp); assert.ok(worst < 19, `skok ${worst.toFixed(1)} m/s`); assert.ok(ca.pos.distanceTo(a.pos) < 0.15 && cb.pos.distanceTo(b.pos) < 0.15, `rozdíl ${ca.pos.distanceTo(a.pos).toFixed(2)} ${cb.pos.distanceTo(b.pos).toFixed(2)}`);
 });

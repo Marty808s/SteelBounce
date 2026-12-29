@@ -37,7 +37,7 @@ export const OBJECTS = {
   haybale: { pad: 0, w: 1.6, d: 1.6, circle: 0.8, h: 1.5, breakable: 2 },
   fence: { pad: 0, w: 6, d: 0.2, boxes: [[0, 0, 6, 0.2, 1.1]], breakable: 1 },
   // les
-  logs: { pad: 0, w: 8, d: 3.6, boxes: [[0, 0, 7.6, 3.2, 2.1]] },
+  timber: { pad: 0, w: 8, d: 3.6, boxes: [[0, 0, 7.6, 3.2, 2.1]] },
   log: { pad: 0, w: 9, d: 1, boxes: [[0, 0, 8.6, 0.7, 0.8]], breakable: 3.4, hp: 12 },
   stump: { pad: 0, w: 1, d: 1, boxes: [[0, 0, 0.8, 0.8, 0.6]], breakable: 2.2, hp: 8 },
   sawmill: { pad: 14, w: 12, d: 22, boxes: [...[-9.6, -3.2, 3.2, 9.6].flatMap((z) => [[-5.6, z, 0.4, 0.4, 5.2], [5.6, z, 0.4, 0.4, 5.2]]), [-3.2, 0, 1.6, 9, 1.4], [0, 0, 12.6, 22.6, 8, 5]] },

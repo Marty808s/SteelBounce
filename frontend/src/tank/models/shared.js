@@ -1,4 +1,5 @@
 // Pomůcky pro zápis podvozku a běžných dílů. Tvary korby a věže si staví každý tank sám.
+import * as THREE from 'three';
 import { box, cyl, ring, at, C } from '../kit.js';
 /** road [r, [z…], styl], drive/idler [r, y, z, styl], ret [r, y, [z…]], inner [[z…]] = druhá, překládaná řada */
 export function gear({ x, w, p = 0.145, road, drive, idler, ret, inner, sag = 0.05, rest = false }) {
@@ -13,7 +14,16 @@ export function fenders(k, x, y, w, z0, z1, flap = 0.4) {
       const L = z1 - z0, e = s * (x + w / 2), n = Math.max(3, Math.round(L / 0.85)); k.paint('hull', at(cyl(0.013, 0.013, L, 'z', 7), e, y - 0.012, (z0 + z1) / 2)); for (let i = 0; i <= n; i++) { const z = z0 + (i / n) * L; if (i && i < n) { k.paint('hull', at(box(w * 0.94, 0.008, 0.02, 0.003), s * x, y + 0.018, z)); k.bolt('hull', s * (x + w * 0.36), y + 0.022, z, [0, 1, 0], 0.012); k.bolt('hull', s * (x - w * 0.3), y + 0.022, z, [0, 1, 0], 0.012); } }
       if (flap) for (const o of [-0.32, 0.32]) k.metal('hull', at(cyl(0.012, 0.012, w * 0.22, 'x', 8), s * x + o * w, y - 0.002, z1 + 0.01)); }); });
 }
-export const mgBall = (k, x, y, z, r = 0.15) => { k.paint('hull', at(cyl(r, r * 0.7, 0.14, 'z', 16), x, y, z)); k.metal('hull', at(cyl(0.026, 0.02, 0.5, 'z', 8), x, y, z + 0.26), C.dark);
+/** Kulomet v korbě. Na šikmém plátu leží příruba v jeho sklonu, koule je z větší části zapuštěná a hlaveň míří dopředu. */
+export const mgBall = (k, x, y, z, r = 0.15) => {
+  const f = k.plate(x, y, z); if (f && f.n.z < 0.985) {
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), f.n), M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Vector3(x, y, f.z), on = (g, d) => g.applyMatrix4(M.compose(c.clone().addScaledVector(f.n, d), q, one));
+    // hlaveň vychází z viditelného středu koule: její osa jde nad středem a lehce vzhůru
+    const lift = Math.min(0.42, (1 - f.n.z) * 0.9), b = c.clone().addScaledVector(f.n, r * lift * 0.6), g0 = b.clone(); g0.y += r * lift * 0.75; const up = 4 + lift * 12, a0 = up / 57.296, bar = (g, d) => at(g, g0.x, g0.y + Math.sin(a0) * d, g0.z + Math.cos(a0) * d, -up);
+    k.paint('hull', on(cyl(r * 1.32, r * 1.16, 0.06, 'z', 28), 0.02)); k.paint('hull', at(new THREE.SphereGeometry(r, 28, 18), b.x, b.y, b.z)); k.paint('hull', bar(cyl(r * 0.5, r * 0.4, r * 0.5, 'z', 20), r * 0.95)); k.metal('hull', bar(cyl(0.026, 0.021, 0.3, 'z', 10), r * 1.2 + 0.13), C.dark);
+    k.fine(() => { for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, w = new THREE.Vector3(Math.sin(a) * r * 1.15, Math.cos(a) * r * 1.15, 0.045).applyQuaternion(q).add(c); k.bolt('hull', w.x, w.y, w.z, f.n.toArray(), 0.014); } k.metal('hull', bar(ring(r * 0.36, 0.008, 'z', 22), r * 1.2), '#1c1b19'); k.metal('hull', bar(cyl(0.038, 0.034, 0.14, 'z', 14), r * 1.2 + 0.06), '#2a2a27'); for (let i = 0; i < 4; i++) k.metal('hull', bar(ring(0.037, 0.004, 'z', 10), r * 1.2 + 0.03 + i * 0.03), '#151513'); }); return;
+  }
+   k.paint('hull', at(cyl(r, r * 0.7, 0.14, 'z', 16), x, y, z)); k.metal('hull', at(cyl(0.026, 0.02, 0.5, 'z', 8), x, y, z + 0.26), C.dark);
   k.fine(() => { k.paint('hull', at(cyl(r * 1.32, r * 1.22, 0.05, 'z', 28), x, y, z - 0.02)); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; k.bolt('hull', x + Math.sin(a) * r * 1.17, y + Math.cos(a) * r * 1.17, z + 0.005, [0, 0, 1], 0.015); } k.metal('hull', at(ring(r * 0.72, 0.012, 'z', 24), x, y, z + 0.07), '#1c1b19'); k.metal('hull', at(cyl(0.036, 0.034, 0.26, 'z', 12), x, y, z + 0.18), '#2a2a27'); for (let i = 0; i < 5; i++) k.metal('hull', at(ring(0.036, 0.004, 'z', 10), x, y, z + 0.1 + i * 0.045), '#151513'); k.metal('hull', at(cyl(0.012, 0.012, 0.05, 'z', 8), x + r * 0.4, y + r * 0.3, z + 0.07), '#060606'); }); };
 export const visor = (k, x, y, z, rx = 0, w = 0.42) => { k.paint('hull', at(box(w, 0.17, 0.1, 0.025), x, y, z, rx)); k.metal('hull', at(box(w * 0.68, 0.04, 0.02), x, y, z + 0.055, rx), '#0b0b0b');
   k.fine(() => { const c = Math.cos(rx / 57.296), s = Math.sin(rx / 57.296), P = (u, v, d) => [x + u, y + v * c - d * s, z + v * s + d * c]; for (const e of [-1, 1]) for (const v of [-0.055, 0.055]) k.bolt('hull', ...P(e * w * 0.43, v, 0.05), [0, -s, c], 0.012); k.paint('hull', at(box(w * 0.8, 0.02, 0.05, 0.005), ...P(0, 0.034, 0.06), rx)); k.add('hull', 'glass', at(box(w * 0.6, 0.026, 0.008, 0.002), ...P(0, 0, 0.066), rx), '#1b3034'); for (const e of [-0.3, 0.3]) k.metal('hull', at(cyl(0.014, 0.014, w * 0.16, 'x', 8), ...P(e * w, 0.095, 0.03))); k.paint('hull', at(box(w * 1.1, 0.018, 0.08, 0.005), ...P(0, 0.105, 0.03), rx)); }); };

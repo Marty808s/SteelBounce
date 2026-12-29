@@ -2,6 +2,7 @@
 // Vlastní tank se počítá hned v prohlížeči stejnými pravidly jako na serveru a nenápadně se srovnává
 // podle serveru. Ostatní tanky se kreslí o malou chvíli později a plynule mezi dvěma stavy ze serveru,
 // takže nevadí, že stavy chodí po síti nepravidelně.
+import { collide } from '../physics/ramming.js';
 import { Vector3, Quaternion } from 'three';
 import { TICK, separatePair } from '../game/Match.js';
 import { makeCommand } from '../tank/TankSim.js';
@@ -89,11 +90,14 @@ export class OnlineSync {
       this.acc -= TICK; me.savePrev();
       me.step(TICK, cmd, m.world, (c) => { const o = c.breakable ? null : m.world.map.objects[c.ref]; if (o && !o.collapsed) collapseObject(m.world.collision, o); });
       me.fixed.length = 0; // opravené části hlásí server
-      for (const t of m.tanks) if (t !== me) separatePair(me, t, 0.97 ** (60 * TICK), false);
+      for (const t of m.tanks) if (t !== me) { const hit = separatePair(me, t, 0.97 ** (60 * TICK), false); if (hit) this.#knockMe(me, t, hit); }
       this.simT += TICK; this.trail.push({ t: this.simT, x: me.pos.x, z: me.pos.z, yaw: me.yaw, speed: me.speed, ty: me.turretYaw, gp: me.gunPitch }); if (this.trail.length > 400) this.trail.shift();
     }
     this.alpha = this.acc / TICK;
   }
+
+  /** Náraz do cizího tanku se na vlastním projeví hned; cizím hýbe jen server */
+  #knockMe(me, t, hit) { const { speed, yawRate } = t; collide(me, t, hit, hit.at); t.speed = speed; t.yawRate = yawRate; t.push.x = t.push.z = 0; }
 
   /** Porovná vlastní tank se serverem ve stejném okamžiku a rozdíl po troškách dorovná */
   #correct(r) {

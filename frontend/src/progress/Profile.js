@@ -5,13 +5,14 @@
 import { TANKS, getTank } from '../tank/TankRegistry.js';
 import { UPGRADES, MAX_STEP, applyUpgrades } from './upgrades.js';
 import { MEDALS, MEDAL_CREDITS, freshMissions, cleanMissions, countMissions, earnedMedals } from './missions.js';
+import { DAILY_ALL, cleanDaily, countDaily, today } from './daily.js';
 import { CAMPAIGN, STAR_SHARE, FINALE_CAMO, starsOf } from '../game/campaign.js';
 import { CAMOS, getCamo } from './camos.js';
 import { exportBackup, importBackup } from './backup.js';
 
 const KEY = 'tankbattle.profile.v1'; // původní název hry; neměnit, jinak hráči přijdou o uložená data
 const LEVEL_XP = [0, 600, 1800, 3600, 6200];
-const TIER_XP = [0, 1, 1.6, 2.4, 3.2], TIER_COST = [0, 1, 2, 3.6, 5.5];
+const TIER_XP = [0, 1, 1.6, 2.4, 3.2, 4.2], TIER_COST = [0, 1, 2, 3.6, 5.5, 8];
 export const MAX_LEVEL = LEVEL_XP.length;
 /** Úroveň tanku potřebná pro 1., 2. a 3. stupeň vylepšení */
 export const STEP_LEVEL = [2, 3, 5];
@@ -23,10 +24,10 @@ export const DIFF_BONUS = { recruit: 1, veteran: 1.3, elite: 1.6 };
 /** Zrušené tanky: komu je hra odebrala, dostane zpět cenu tanku i vylepšení. */
 const REMOVED = { igelkott: [0, 1], alg: [15000, 2], vessla: [13000, 2], pil: [15500, 2], jarv: [48000, 3], aska: [51000, 3] };
 
-const fresh = () => ({ credits: 3000, gold: 0, camos: [], medals: {}, trained: false, campaign: {}, missions: freshMissions(), tanks: Object.fromEntries(TANKS.filter((t) => !t.parent && !t.premium).map((t) => [t.id, { xp: 0, up: {} }])) });
+const fresh = () => ({ credits: 3000, gold: 0, camos: [], medals: {}, trained: false, campaign: {}, missions: freshMissions(), daily: null, tanks: Object.fromEntries(TANKS.filter((t) => !t.parent && !t.premium).map((t) => [t.id, { xp: 0, up: {} }])) });
 
 export class Profile {
-  constructor(storage) { this.storage = storage; this.data = this.#load(); if (this.data.refunded) { delete this.data.refunded; this.save(); } }
+  constructor(storage, now = () => new Date()) { this.storage = storage; this.now = now; this.data = this.#load(); if (this.data.refunded) { delete this.data.refunded; this.save(); } }
   #load() {
     try { return this.#clean(JSON.parse(this.storage?.getItem(KEY) || 'null')); } catch { return fresh(); /* poškozený nebo nedostupný záznam: začínáme znovu */ }
   }
@@ -38,7 +39,7 @@ export class Profile {
       if (Number.isFinite(d.gold)) base.gold = Math.max(0, Math.floor(d.gold));
       if (Array.isArray(d.camos)) base.camos = CAMOS.filter((c) => d.camos.includes(c.id)).map((c) => c.id);
       for (const m of MEDALS) { const n = d.medals?.[m.id] | 0; if (n > 0) base.medals[m.id] = n; }
-      base.missions = cleanMissions(d.missions); base.trained = d.trained === true; for (const m of CAMPAIGN) { const b = (d.campaign?.[m.id] | 0) & 7; if (b & 1) base.campaign[m.id] = b; }
+      base.missions = cleanMissions(d.missions); base.daily = cleanDaily(d.daily); base.trained = d.trained === true; for (const m of CAMPAIGN) { const b = (d.campaign?.[m.id] | 0) & 7; if (b & 1) base.campaign[m.id] = b; }
       for (const t of TANKS) { const s = d.tanks?.[t.id]; if (s) base.tanks[t.id] = { xp: Math.max(0, +s.xp || 0), up: Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, Math.min(MAX_STEP, Math.max(0, s.up?.[k] | 0))])), ...(base.camos.includes(s.camo) ? { camo: s.camo } : {}) }; }
       for (const [id, [price, tier]] of Object.entries(REMOVED)) {
         const s = d.tanks?.[id]; if (!s) continue;
@@ -61,6 +62,9 @@ export class Profile {
 
   /** Výcvik se odměňuje jen poprvé. */
   finishTraining(credits) { const first = !this.data.trained; this.data.trained = true; if (first) this.data.credits += credits; this.save(); return first ? credits : 0; }
+
+  /** Dnešní úkoly; po půlnoci se samy vymění */
+  daily() { return this.data.daily = today(this.data.daily, this.now()); }
 
   // ---------- kampaň ----------
   missionStars(id) { return this.data.campaign[id] | 0; }
@@ -130,11 +134,11 @@ export class Profile {
   reward(id, { stats, state, difficulty, reason = null, hp = 0 }) {
     const k = (state === 'won' ? 1.5 : 1) * (DIFF_BONUS[difficulty] ?? 1), before = this.level(id);
     const xp = Math.round((60 + stats.damage * 0.25 + stats.kills * 110 + (stats.capture || 0) * 2) * k), credits = Math.round((250 + stats.damage * 1.6 + stats.kills * 320 + (stats.capture || 0) * 7) * k * (getTank(id).creditBonus || 1) * (getTank(id).type === 'spg' ? 1.6 : 1) / 10) * 10;
-    const battle = { stats, state, reason, hp, tank: id }, missions = countMissions(this.data.missions, battle), medals = earnedMedals(battle);
+    const battle = { stats, state, reason, hp, tank: id }, missions = countMissions(this.data.missions, battle), medals = earnedMedals(battle), day = countDaily(this.daily(), battle);
     for (const m of medals) this.data.medals[m.id] = this.medal(m.id) + 1;
-    const bonus = missions.reduce((a, m) => a + m.credits, 0) + medals.length * MEDAL_CREDITS;
+    const bonus = missions.reduce((a, m) => a + m.credits, 0) + medals.length * MEDAL_CREDITS + day.done.reduce((a, m) => a + m.credits, 0) + (day.all ? DAILY_ALL : 0);
     if (this.owns(id)) this.data.tanks[id].xp += xp;
     this.data.credits += credits + bonus; this.save();
-    return { xp, credits, bonus, missions, medals, before, after: this.level(id) };
+    return { xp, credits, bonus, missions, medals, daily: day.done, dailyAll: day.all, before, after: this.level(id) };
   }
 }

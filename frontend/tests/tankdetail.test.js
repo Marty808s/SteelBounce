@@ -6,7 +6,7 @@ const { getBlueprint, setTankDetail } = await import('../src/tank/TankView.js'),
 const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
 test('podrobné tanky jsou celé a nejsou příliš náročné', () => {
-  setTankDetail(true); const pick = ['eber', ...TANKS.filter((t, i) => i % 6 === 0).map((t) => t.id)];
+  setTankDetail(true); const pick = ['eber', ...TANKS.filter((t) => t.tier === 5).map((t) => t.id), 'buran', ...TANKS.filter((t, i) => i % 6 === 0).map((t) => t.id)];
   for (const id of pick) {
     const b = getBlueprint(getTank(id)); let near = 0, far = 0;
     for (const m of Object.values(b.nodes)) for (const [k, g] of Object.entries(m)) { near += tris(g); if (!k.endsWith('~')) far += tris(g); assert.ok(g.attributes.position.array.every(Number.isFinite), `${id} ${k}`); }

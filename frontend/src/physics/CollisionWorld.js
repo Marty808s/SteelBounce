@@ -136,6 +136,7 @@ export class CollisionWorld {
           if (c._s === s || !c.active) continue;
           c._s = s;
           if (c.tree && treeMode === 'ignore') continue;
+          if (opts.thin === 'ignore' && c.breakable && c.breakable <= 1) continue; // plot a lampa střelu ani zaměřovač nezastaví
           const tt = CollisionWorld.rayCollider(c, o, d, res.t, n);
           if (tt < res.t) {
             if (c.tree && treeMode === 'count') { res.trees++; continue; }

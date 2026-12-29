@@ -18,7 +18,7 @@ export const setTankDetail = (v) => { rich = !!v; };
 /** Geometrie se staví jednou pro každý typ tanku a sdílí se. */
 export function getBlueprint(config) {
   const id = `${config.id}/${rich}`; if (cache.has(id)) return cache.get(id);
-  const model = MODELS[config.id], kit = new Kit(config), full = rich; kit.rich = rich; const gear = model.build(kit), base = model.paint.colors[0]; if (rich) { detail(kit, gear, model); dress(kit, gear); }
+  const model = MODELS[config.id], kit = new Kit(config), full = rich; kit.rich = rich; const gear = kit.model(model), base = model.paint.colors[0]; if (rich) { detail(kit, gear, model); dress(kit, gear); }
   const kinds = {};
   for (const w of gear.wheels) kinds[w.kind] ||= { geo: wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base), near: null, list: [] };
   if (full) for (const w of gear.wheels) kinds[w.kind].near ||= wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base, true, Math.max(9, Math.round(2 * Math.PI * (w.r + 0.03) / gear.pitch)));
@@ -217,8 +217,10 @@ export class TankView {
   kick() { this.recoil = 1; }
   hit(strength = 1) { this.lean.vp += (Math.random() - 0.5) * strength; this.lean.vr += (Math.random() - 0.5) * strength; }
 
-  destroy() {
-    this.dead = true; if (this.glow) this.glow.opacity = 0; if (this.lamp) this.lamp.intensity = 0;
+  /** drown = utopený: zůstane celý, věž neodletí a nehoří */
+  destroy(drown = false) {
+    this.dead = true; this.wet = drown; if (this.glow) this.glow.opacity = 0; if (this.lamp) this.lamp.intensity = 0;
+    if (drown) return;
     if (!this.config.turret.limit && this.ground && Math.random() < 0.6) { const a = Math.random() * 6.283, v = 2.6 + Math.random() * 2.2; this.fly = { far: true, vy: 11 + Math.random() * 3.5, x: Math.cos(a) * v, z: Math.sin(a) * v, spin: (Math.random() - 0.5) * 5, roll: (Math.random() < 0.5 ? -1 : 1) * (2.6 + Math.random() * 3), t: 0 }; }
     else if (!this.config.turret.limit) this.fly = { vy: 7 + Math.random() * 3, spin: (Math.random() - 0.5) * 5, roll: (Math.random() - 0.5) * 3, x: (Math.random() - 0.5) * 2.4, t: 0 };
     this.decalMat.visible = false; if (this.starMat) this.starMat.visible = false;
@@ -250,7 +252,7 @@ export class TankView {
       // poškozené dělo poklesne a má vychýlenou hlaveň
       const sag = this.sag = damp(this.sag || 0, sim.modules?.gun > 0 ? 1 : 0, 5, dt); this.gun.rotation.x = -lerp(p.gunPitch, sim.gunPitch, alpha) + sag * 0.075; this.barrel.rotation.y = sag * 0.05; this.barrel.rotation.x = sag * 0.03;
     } else {
-      this.uni.burn.value = Math.min(1, this.uni.burn.value + dt * 2.2);
+      if (!this.wet) this.uni.burn.value = Math.min(1, this.uni.burn.value + dt * 2.2);
       this.gun.rotation.x = damp(this.gun.rotation.x, 0.12, 3, dt);
       const f = this.fly;
       if (this.landed) this.turret.rotation.z = damp(this.turret.rotation.z, this.landed.z, 9, dt);
