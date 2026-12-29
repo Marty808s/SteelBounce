@@ -15,8 +15,10 @@ export class MapView {
     this.vegetation = new Vegetation(scene, data, quality, this.trace);
     this.buildings = new Buildings(scene, data, quality);
     const L = data.def.look, fall = L.fall === 'snow' ? 'blizzard' : L.fall || (L.snowfall ? 'snow' : null); if (fall) this.snowfall = new Snowfall(scene, Math.round(3500 * quality.particles), fall);
-    this.frustum = new THREE.Frustum(); this.m = new THREE.Matrix4();
+    this.terrain.setReach(quality.view || 1); this.frustum = new THREE.Frustum(); this.m = new THREE.Matrix4();
   }
+  /** Dohled platí pro všechno: trávu, stromy, keře a kameny, terén i stíny */
+  setReach(quality) { this.vegetation.setReach(quality); this.terrain.setReach(quality.view); this.sky.setReach(quality.shadowRange); }
   update(dt, camera, focus) {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.sky.update(dt, focus); this.terrain.update(dt); this.trace?.flush(this.renderer); this.buildings.update(dt); this.snowfall?.update(dt, camera); this.vegetation.update(dt, camera, this.frustum);

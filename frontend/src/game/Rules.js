@@ -1,5 +1,6 @@
 // Pravidla režimů. Zápas se jich ptá na začátek, každý krok a konec; grafiku ani texty rozhraní neznají.
 // status() vrací popis pro displej: { text, values, k, tone } – text je klíč překladu.
+import { SMOKES } from './smoke.js';
 import { getTank } from '../tank/TankRegistry.js';
 
 export const MODES = {
@@ -12,7 +13,7 @@ export const MODES = {
 export const FREE_MODES = Object.keys(MODES);
 
 /** Jak rychle Obr otáčí věž, nabíjí a na kolik zásahů hráče zničí */
-const GIANT = { recruit: { traverse: 0.3, reload: 9, hits: 14, hp: 0.8 }, veteran: { traverse: 0.42, reload: 8, hits: 12, hp: 0.8 }, elite: { traverse: 0.56, reload: 7, hits: 10, hp: 0.8 } };
+const GIANT = { recruit: { traverse: 0.28, reload: 9.5, hits: 20, hp: 0.5, gap: 110 }, veteran: { traverse: 0.4, reload: 8, hits: 18, hp: 0.5, gap: 90 }, elite: { traverse: 0.56, reload: 7.2, hits: 16, hp: 0.52, gap: 75 } };
 /** Zvětšený tank. Model se nekopíruje, hra ho jen zvětší podle `scale`. */
 export function giantConfig(id, player, allies = 2, k = 1.55, level = 'veteran') {
   const G = GIANT[level] || GIANT.veteran, c = structuredClone(getTank(id)), s = (o, ...f) => f.forEach((q) => { if (typeof o[q] === 'number') o[q] *= k; else if (Array.isArray(o[q])) o[q] = o[q].map((v) => v * k); }), pen = player.gun.penetration;
@@ -43,7 +44,7 @@ class Survival extends Rules {
   setup() { this.total = this.p.waves || 8; this.wave = 0; this.wait = 4; this.size = Math.max(1, Math.round((this.p.enemies || 4) * 0.5)); const T = this.m.player.config.tier, up = this.m.difficulty.tiers; this.easy = this.m.squad(Math.max(1, T - 1), 0); this.hard = this.m.squad(T, up + 1); }
   step(dt) {
     const m = this.m; if (m.alive(1) || this.wave >= this.total) return;
-    if (this.wait === 0) { this.wait = 9; for (const t of m.tanks) if (t.alive && t.team === 0) { t.hp = Math.min(t.maxHp, Math.round(t.hp + t.maxHp * 0.45)); for (const k in t.modules) t.modules[k] = Math.min(t.modules[k], 0.01); } if (this.wave % 2 === 0) m.revive(); m.emit('wave', { what: 'clear', n: this.wave }); return; }
+    if (this.wait === 0) { this.wait = 9; for (const t of m.tanks) if (t.alive && t.team === 0) { t.hp = Math.min(t.maxHp, Math.round(t.hp + t.maxHp * 0.45)); for (const k in t.modules) t.modules[k] = Math.min(t.modules[k], 0.01); t.smokes = SMOKES; } if (this.wave % 2 === 0) m.revive(); m.emit('wave', { what: 'clear', n: this.wave }); return; }
     this.wait -= dt; if (this.wait > 0) return; this.wait = 0; this.wave++; m.clearWrecks(6);
     const pool = this.wave < 4 ? this.easy : this.wave > this.total * 0.7 ? this.hard : m.pool, n = Math.min(8, this.size + Math.floor((this.wave - 1) * 0.45));
     for (let i = 0; i < n; i++) m.reinforce({ pool }); m.emit('wave', { what: 'start', n: this.wave });
@@ -66,9 +67,9 @@ class Defend extends Rules {
 class Giant extends Rules {
   setup() {
     const m = this.m, P = m.player.config, big = ['hradba', 'donner', 'utes', 'titan', 'sovereign'];
-    this.boss = m.reinforce({ config: giantConfig(this.p.boss || big[Math.floor(m.rng() * big.length)], P, m.alive(0) - 1, undefined, m.difficulty.id), role: 'boss', name: 'Obr' }); for (const b of m.bots) this.#guard(b); this.boss.boss = this.boss.marked = true; this.boss.damageScale = 1; this.next = 75; this.light = m.squad(Math.max(1, P.tier - 1), 0);
+    this.boss = m.reinforce({ config: giantConfig(this.p.boss || big[Math.floor(m.rng() * big.length)], P, m.alive(0) - 1, undefined, m.difficulty.id), role: 'boss', name: 'Obr' }); for (const b of m.bots) this.#guard(b); this.boss.boss = this.boss.marked = true; this.boss.damageScale = 1; this.next = this.gap = (GIANT[m.difficulty.id] || GIANT.veteran).gap; this.light = m.squad(Math.max(1, P.tier - 1), 0);
   }
-  step(dt) { const m = this.m; this.next -= dt; if (this.next > 0) return; this.next = 75; if (m.alive(1) < 4) { m.clearWrecks(6); this.#guard(m.botOf(m.reinforce({ pool: this.light, role: 'flank' }))); m.emit('wave', { what: 'reinforce' }); } }
+  step(dt) { const m = this.m; this.next -= dt; if (this.next > 0) return; this.next = this.gap; if (m.alive(1) < 4) { m.clearWrecks(6); this.#guard(m.botOf(m.reinforce({ pool: this.light, role: 'flank' }))); m.emit('wave', { what: 'reinforce' }); } }
   /** Doprovod se drží u Obra a brání ho */
   #guard(b) { if (b.tank.team !== 1 || b.tank === this.boss || b.gunner) return; b.ward = this.boss; if (b.role === 'ambush' || b.role === 'guard') b.role = 'support'; }
   check() { return this.boss.alive ? null : ['won', 'giant']; }

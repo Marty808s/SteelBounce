@@ -1,6 +1,6 @@
 // Pomůcky pro zápis podvozku a běžných dílů. Tvary korby a věže si staví každý tank sám.
 import * as THREE from 'three';
-import { box, cyl, ring, at, C } from '../kit.js';
+import { box, cyl, ring, at, loft, mirror, C } from '../kit.js';
 /** road [r, [z…], styl], drive/idler [r, y, z, styl], ret [r, y, [z…]], inner [[z…]] = druhá, překládaná řada */
 export function gear({ x, w, p = 0.145, road, drive, idler, ret, inner, sag = 0.05, rest = false }) {
   const y = road[0] + 0.07;
@@ -15,6 +15,13 @@ export function fenders(k, x, y, w, z0, z1, flap = 0.4) {
       if (flap) for (const o of [-0.32, 0.32]) k.metal('hull', at(cyl(0.012, 0.012, w * 0.22, 'x', 8), s * x + o * w, y - 0.002, z1 + 0.01)); }); });
 }
 /** Kulomet v korbě. Na šikmém plátu leží příruba v jeho sklonu, koule je z větší části zapuštěná a hlaveň míří dopředu. */
+/** Litá objímka děla bez věže: vyrůstá z čelního plátu, maska se natáčí v jejím ústí. y0/y1 spodek a vrch, z ústí, b zadní konec, w půlka šířky */
+export const casing = (k, { y0, y1, z, b, w, lean = 0.3 }) => {
+  k.metal('turret', at(cyl(0.12, 0.14, 0.16, 'y', 14), 0, 0, 0), C.steel); // čep lafety uvnitř korby
+  k.cased = true; const h = y1 - y0, S = (t, q) => { const f = z - h * t * lean, W = w * q; return { y: y0 + h * t, pts: mirror([[0, f], [W * 0.62, f], [W * 0.9, f - w * 0.12], [W, f - w * 0.34], [W, b], [0, b]]) }; };
+  k.paint('hull', loft([S(0, 1.06), S(0.45, 1), S(0.75, 0.92), S(0.92, 0.78), S(1, 0.6)], 0.5));
+  k.fine(() => k.both((s) => { for (let i = 0; i < 4; i++) k.bolt('hull', s * w * 1.0, y0 + h * 0.52, z - h * 0.16 - w * 0.45 - i * 0.11, [s, 0.2, 0], 0.018); }));
+};
 export const mgBall = (k, x, y, z, r = 0.15) => {
   const f = k.plate(x, y, z); if (f && f.n.z < 0.985) {
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), f.n), M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Vector3(x, y, f.z), on = (g, d) => g.applyMatrix4(M.compose(c.clone().addScaledVector(f.n, d), q, one));

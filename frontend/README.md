@@ -38,6 +38,7 @@ Otevřete adresu, kterou příkaz vypíše (obvykle http://localhost:5173), v Go
 | Shift nebo pravé tlačítko | zaměřovač, u dělostřelectva pohled shora |
 | Mezerník | brzda |
 | 1 / 2 | průbojná / tříštivá střela |
+| F | kouřový granát, dva na bitvu |
 | R | okamžitá oprava pásu, motoru a děla (jednou za 30 s, životy nepřidává) |
 | T, pak 1 až 6 | online: rychlá zpráva (první tři vidí jen váš tým a spojenci řízení počítačem je poslechnou) |
 | Tab (držet) | tabulka hráčů: zničené tanky, poškození a online i ping |
@@ -49,6 +50,8 @@ Otevřete adresu, kterou příkaz vypíše (obvykle http://localhost:5173), v Go
 - Zkušenosti zvedají úroveň tanku (1 až 5). Neutrácejí se.
 - Úroveň odemyká vylepšení (2, 3 a 5) a další tank ve větvi (4). Pole `alt` v konfiguraci je druhý rodič, stačí kterýkoli z obou.
 - Odemčené věci se kupují za ocel. Odměny, ceny a prahy jsou v `src/progress/Profile.js`, účinky vylepšení v `src/progress/upgrades.js`.
+- Strom v továrně se skládá sám z dat o tancích (`src/ui/factoryTree.js`): sloupec je série, řádek linie. Nový tank stačí přidat do konfigurace.
+- Rychlá hra online spojuje jen tanky stejné série, hlídá to server.
 - Postup je uložený v prohlížeči (localStorage), pro každou adresu hry zvlášť.
 
 ## Režimy, střely a poškození

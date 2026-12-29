@@ -30,7 +30,7 @@ const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const usedCodes = new Set<string>();
 
 type Config = { size?: number; map?: string; coop?: boolean; bots?: boolean; difficulty?: string };
-type JoinOptions = Config & { name?: string; tank?: string; invite?: boolean };
+type JoinOptions = Config & { name?: string; tank?: string; invite?: boolean; tier?: number };
 type CommandMessage = {
   seq?: number;
   throttle?: number;
@@ -38,6 +38,7 @@ type CommandMessage = {
   brake?: boolean;
   fire?: boolean;
   repair?: boolean;
+  smoke?: boolean;
   shell?: number;
   aim?: { x: number; y: number; z: number } | null;
 };
@@ -103,6 +104,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   acc = 0;
   /** Zakladatel nechce čekat na zbylé hráče */
   early = false;
+  /** Rychlá hra je jen pro jednu sérii: v simulacích vyšší série vyhrála skoro vždycky. 0 = bez omezení (pozvaní) */
+  tier = 0;
 
   messages = {
     start: (client: Client) => {
@@ -118,7 +121,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     },
     tank: (client: Client, tank: unknown) => {
       const player = this.state.players.get(client.sessionId);
-      if (this.state.phase === "lobby" && player) player.tank = cleanTank(tank);
+      const next = cleanTank(tank);
+      if (this.state.phase === "lobby" && player && this.#fits(next)) player.tank = next;
     },
     /** Přestup do druhého týmu, když je tam místo */
     team: (client: Client) => {
@@ -153,12 +157,14 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       cmd.brake = !!message?.brake;
       cmd.fire = !!message?.fire;
       cmd.repair = !!message?.repair;
+      cmd.smoke = !!message?.smoke;
       cmd.shell = message?.shell ? 1 : 0;
       if (message?.aim) cmd.aim = new Vector3(Number(message.aim.x) || 0, Number(message.aim.y) || 0, Number(message.aim.z) || 0);
       // stisk, podle kterého server ještě nepočítal, se novějším povelem nesmí ztratit
       const waiting = this.acks.get(client.sessionId)?.age === 0 ? this.commands.get(client.sessionId) : null;
       if (waiting?.fire) cmd.fire = true;
       if (waiting?.repair) cmd.repair = true;
+      if (waiting?.smoke) cmd.smoke = true;
       this.commands.set(client.sessionId, cmd);
       this.acks.set(client.sessionId, { seq: Number(message?.seq) || 0, age: 0 });
     },
@@ -167,6 +173,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   onCreate(options: JoinOptions): void {
     this.roomId = this.state.code = newCode();
     this.state.invite = !!options?.invite;
+    this.tier = this.state.invite ? 0 : getTank(cleanTank(options?.tank)).tier;
     this.#configure(this.state.invite ? options : { size: options?.size, map: "random", bots: true, coop: false, difficulty: "veteran" });
     this.#newRound();
     if (this.state.invite) this.setPrivate(true);
@@ -181,7 +188,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   onAuth(_client: Client, options: JoinOptions): { name: string; tank: string } {
     const name = cleanName(options?.name);
     if (name.length < 2) throw new Error("Zadejte uživatelské jméno o délce 2 až 16 znaků.");
-    return { name, tank: cleanTank(options?.tank) };
+    const tank = cleanTank(options?.tank);
+    if (!this.#fits(tank)) throw new Error("Server má novější verzi hry. Obnovte stránku klávesami Ctrl+F5.");
+    return { name, tank };
   }
 
   onJoin(client: Client): void {
@@ -209,6 +218,11 @@ export class BattleRoom extends Room<{ state: BattleState }> {
 
   onLeave(client: Client): void {
     this.#remove(client.sessionId);
+  }
+
+  /** Patří tank do série, pro kterou je místnost? */
+  #fits(tank: string): boolean {
+    return !this.tier || getTank(tank).tier === this.tier;
   }
 
   #isHost(client: Client): boolean {
@@ -260,7 +274,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   #publish(): void {
     const size = this.state.size;
     this.maxClients = this.#capacity();
-    void this.setMatchmaking({ maxClients: this.maxClients, metadata: { size, mapId: this.state.mapId, phase: this.state.phase } });
+    void this.setMatchmaking({ maxClients: this.maxClients, metadata: { size, tier: this.tier, mapId: this.state.mapId, phase: this.state.phase } });
     if (this.state.phase === "lobby" && this.clients.length < this.maxClients && this.locked) void this.unlock();
   }
 

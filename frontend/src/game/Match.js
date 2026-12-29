@@ -1,6 +1,7 @@
 // Zápas: autoritativní herní simulace. Přijímá povely, vydává události.
 // Nezávisí na DOM ani na vykreslování – stejná třída poběží i na serveru.
 
+import { smokeClouds, SMOKE_WAIT } from './smoke.js';
 import { Vector3 } from 'three';
 import { DROWN, TankSim, GRAVITY, SHELLS, makeCommand } from '../tank/TankSim.js';
 import { getTank, tanksAround } from '../tank/TankRegistry.js';
@@ -52,7 +53,7 @@ export class Match {
     this.reason = null; // destroy | capture | dead | time
     /** Počasí: násobky viditelnosti, přilnavosti a rozptylu */
     this.weather = { view: 1, grip: 1, aim: 1, ...CONDITIONS[map.def.condition] };
-    this.world.weather = this.weather;
+    this.world.weather = this.weather; this.clouds = [];
     /** Obsazovaná základna; v režimu ničení žádná není */
     this.base = NO_BASE.includes(mode) ? null : new Base(base);
     /** Ve výcviku o konci rozhoduje Training */
@@ -172,6 +173,7 @@ export class Match {
       }
       while (t.fixed.length) this.events.push({ type: 'module', id: t.id, module: t.fixed.pop(), on: false });
       if (cmd.fire && t.canFire()) this.#fire(t);
+      if (cmd.smoke && active && t.alive && t.smokes > 0 && !t.smokeWait) { const e = { type: 'smoke', id: t.id, pos: t.pos.clone(), yaw: t.yaw + t.turretYaw }; this.addSmoke(e); this.events.push(e); }
     }
     this.#separateTanks(dt);
     this.#stepProjectiles(dt);
@@ -181,6 +183,11 @@ export class Match {
     }
   }
 
+  /** Clona podle události; stejně ji postaví server i hráči online */
+  addSmoke(e) {
+    const t = this.byId.get(e.id); if (t) { t.smokes = Math.max(0, t.smokes - 1); t.smokeWait = SMOKE_WAIT; }
+    this.clouds = this.clouds.filter((c) => c.until > this.time).concat(smokeClouds(this.world.field, e.pos.x, e.pos.z, e.yaw, this.time));
+  }
   #fire(t) {
     const g = t.config.gun;
     const pos = t.muzzle(new Vector3()), dir = t.gunDirection(new Vector3());
@@ -194,7 +201,7 @@ export class Match {
     const kick = Math.min(1.2, g.damage * 0.1 / t.config.stats.mass); t.shove(-dir.x * kick, -dir.z * kick); // zpětný ráz
     t.reload = g.reload;
     t.dispersion = Math.min(t.dispersion + g.dispersion * 3.5, g.dispersion * 7);
-    t.stats.shots++;
+    t.stats.shots++; t.firedAt = this.time;
     this.events.push({ type: 'shot', id: t.id, pos, dir: dir.clone() });
   }
 
@@ -233,7 +240,7 @@ export class Match {
     if (b.kind === 'object') this.#damageObject(b.collider, shooter.config.gun.damage * S.object, dir, shooter);
     if (b.kind === 'tank') {
       const t = b.tank, g = shooter.config.gun, jolt = Math.min(1, g.damage * 0.06 / t.config.stats.mass); t.shove(dir.x * jolt, dir.z * jolt, p.pos);
-      ev.target = t.id; ev.zone = b.h.zone; ev.face = b.h.face;
+      ev.parts = []; ev.target = t.id; ev.zone = b.h.zone; ev.face = b.h.face;
       if (!t.alive) ev.result = 'wreck';
       else {
         const effective = b.h.armor / Math.max(b.h.cos, 0.3);
@@ -255,7 +262,7 @@ export class Match {
         }
         if (!friendly) {
           if (!ev.damage) { t.stats.bounced++; t.stats.blocked += g.damage; }
-          if (t.alive) this.#hitModules(t, shooter, b.h, ev.result, S);
+          if (t.alive) ev.parts = this.#hitModules(t, shooter, b.h, ev.result, S);
         }
       }
     }
@@ -267,15 +274,16 @@ export class Match {
 
   /** Zásah pásů, motoru nebo děla je může na čas vyřadit. */
   #hitModules(t, shooter, h, result, shell) {
-    const L = t.config.dims.length, pen = result === 'pen', k = shell.module * (shooter.damageScale < 1 ? 0.75 : 1), roll = (p) => this.rng() < p * k;
+    const L = t.config.dims.length, pen = result === 'pen', k = shell.module * (shooter.damageScale < 1 ? 0.75 : 1), roll = (p) => this.rng() < p * k, out = [], hit = (m, side) => { if (this.#knock(t, shooter, m, side)) out.push(m); };
     const low = h.zone === 'hull' && h.y < 0.95 && (h.face === 'side' || Math.abs(h.x) > t.config.dims.width * 0.3);
-    if (low && roll(pen ? 0.6 : 0.4)) this.#knock(t, shooter, 'track', h.x > 0 ? 1 : -1);
-    if (pen && h.zone === 'hull' && (h.face === 'rear' || (h.face === 'side' && h.z < -L * 0.2)) && roll(0.5)) this.#knock(t, shooter, 'engine');
-    if (h.zone === 'turret' && h.face === 'front' && roll(pen ? 0.28 : 0.1)) this.#knock(t, shooter, 'gun');
+    if (low && roll(pen ? 0.6 : 0.4)) hit('track', h.x > 0 ? 1 : -1);
+    if (pen && h.zone === 'hull' && (h.face === 'rear' || (h.face === 'side' && h.z < -L * 0.2)) && roll(0.5)) hit('engine');
+    if (h.zone === 'turret' && h.face === 'front' && roll(pen ? 0.28 : 0.1)) hit('gun');
+    return out;
   }
   #knock(t, shooter, module, side) {
-    if (!t.breakModule(module, side)) return;
-    shooter.stats.modules++; this.events.push({ type: 'module', id: t.id, by: shooter.id, module, on: true });
+    if (!t.breakModule(module, side)) return false;
+    shooter.stats.modules++; this.events.push({ type: 'module', id: t.id, by: shooter.id, module, on: true }); return true;
   }
 
   #breakPart(c, dx, dz, by) {

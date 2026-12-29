@@ -3,7 +3,7 @@
 //  Bouře, Kladivo, Hradba – poválečné projekty: šikmé svařence, protáhlé lité věže
 //  s nabíjecím bubnem v týlu, plná khaki barva a děrované úsťové brzdy.
 import { box, cyl, ring, prism, loft, at, superellipse, C } from '../kit.js';
-import { gear, fenders, mgBall, visor, brake, lock } from './shared.js';
+import { gear, fenders, mgBall, visor, brake, lock, casing } from './shared.js';
 const H = 'hull', T = 'turret', G = 'gun';
 const R = (y, a, b, n, oz = 0) => ({ y, pts: superellipse(a, b, n, 36, oz) });
 const KHAKI = ['#5e5c3a', '#575637', '#63603f'], MUD = '#665640';
@@ -88,11 +88,11 @@ export const cep = { paint: { seed: 551, style: 'blob', colors: ['#6b7044', '#8f
     k.paint(H, at(prism([[1.75, 0.66], [2.0, 0.92], [-2.05, 0.92], [-1.8, 0.62]], 0.025, 0.004), s * 1.29, 0, 0)); k.fine(() => { for (let i = 0; i < 7; i++) k.bolt(H, s * 1.305, 0.86, 1.65 - i * 0.55, [s, 0, 0], 0.017); for (const z of [0.6, -0.65]) k.metal(H, at(box(0.006, 0.28, 0.01), s * 1.304, 0.78, z), '#1d1c19'); for (let i = 0; i < 9; i++) k.bolt(H, s * (1.2 - i * 0.052), 1.0 + i * 0.067, 2.29 - i * 0.12, [0, 0.87, 0.5], 0.016); });
     k.hook(H, s * 0.52, 0.62, 2.26);
   });
-  fenders(k, 1.1, 0.92, 0.4, -2.3, 2.3, 0.28); k.headlight(H, 0.98, 1.12, 2.1, 0.075, false); k.periscope(H, 0.42, 1.36, 1.55); k.hatch(H, 0.42, 1.59, -0.18, 0.21, { ry: 180 }); k.hatch(H, -0.4, 1.59, 0.62, 0.19, { ry: 90 }); k.periscope(H, 0.42, 1.58, 0.35);
+  fenders(k, 1.1, 0.92, 0.4, -2.3, 2.3, 0.28); k.headlight(H, 0.98, 1.12, 2.1, 0.075, false); k.periscope(H, 0.68, 1.36, 1.55); k.hatch(H, 0.42, 1.59, -0.18, 0.21, { ry: 180 }); k.hatch(H, -0.4, 1.59, 0.62, 0.19, { ry: 90 }); k.periscope(H, 0.42, 1.58, 0.35);
   // dálkově ovládaný kulomet mezi dvěma malými štítky
   k.metal(H, at(cyl(0.09, 0.11, 0.1, 'y', 16), -0.12, 1.65, 0.12), C.steel); k.metal(H, at(box(0.07, 0.09, 0.32, 0.01), -0.12, 1.76, 0.1), C.dark); k.metal(H, at(cyl(0.017, 0.015, 0.42, 'z', 10), -0.12, 1.77, 0.44), C.dark); k.both((s) => k.paint(H, at(box(0.02, 0.17, 0.26, 0.004), -0.12 + s * 0.11, 1.76, 0.24, 0, s * -28)));
   k.grille(H, 0, 1.27, -1.5, 0.95, 0.75, 8, -20); k.exhaust(H, 0.1, 1.15, -2.02, 0.75, 0.085, 'x'); k.spareLinks(H, -0.72, 1.24, 1.88, 3, 0.34, { rx: -61 }); k.jerrycan(H, -0.85, 0.95, -2.15, 90); k.antenna(H, -0.62, 1.52, -0.62, 1.6); k.decal(H, 1.06, 1.24, 0.15, 90, 38, 0.32); k.decal(H, -1.06, 1.24, 0.15, -90, 38, 0.32);
-  k.paint(T, at(box(0.62, 0.36, 0.4, 0.06), 0, 0.22, 0.42));
+  casing(k, { y0: 0.96, y1: 1.5, z: 2.02, b: 1.1, w: 0.46 });
   // klínovitý „prasečí čumák“ a dlouhá tenká hlaveň bez brzdy
   k.paint(G, loft([{ y: -0.19, pts: [[-0.3, -0.05], [0.3, -0.05], [0.13, 0.62], [-0.13, 0.62]] }, { y: 0, pts: [[-0.34, -0.05], [0.34, -0.05], [0.16, 0.66], [-0.16, 0.66]] }, { y: 0.19, pts: [[-0.26, -0.05], [0.26, -0.05], [0.12, 0.6], [-0.12, 0.6]] }], 0.5)); k.paint(G, at(cyl(0.12, 0.1, 0.12, 'z', 20), 0, 0, 0.68));
   k.barrel([[0.7, 0.078], [1.3, 0.07], [1.3, 0.06], [2.24, 0.05]]); k.barrel([[2.14, 0.06], [2.24, 0.06]]); k.bore(2.24, 0.036);

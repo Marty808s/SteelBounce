@@ -1,6 +1,7 @@
 // Umělá inteligence protivníka. Vydává stejné povely jako hráč,
 // nemá tedy žádné zvláštní schopnosti – jen jinou reakční dobu a chybu míření.
 
+import { sees, foliage } from '../game/spotting.js';
 import { Vector3 } from 'three';
 import { clamp, wrapAngle } from '../utils/math.js';
 import { makeCommand } from '../tank/TankSim.js';
@@ -54,25 +55,22 @@ export class AIController {
     if (this.wait > 0) { this.wait -= dt; this.cmd.throttle = this.cmd.steer = 0; this.cmd.fire = false; return this.cmd; }
     if (this.think <= 0) { this.think = 0.22 + this.rng() * 0.08; this.#perceive(); this.#decide(); }
     const c = this.cmd;
-    c.fire = false; c.repair = false; c.brake = false;
+    c.fire = false; c.repair = false; c.brake = false; c.smoke = this.#hide();
     this.#drive(dt);
     this.#aim(dt);
     if (this.tank.modules.track > 2.5 && this.target && this.diff.cover > 0.5) c.repair = true;
     return c;
   }
 
-  // ---------- vnímání ----------
-  canSee(other) {
-    const eye = this.tank.gunPivot(_o); eye.y += 0.6;
-    _d.copy(other.pos); _d.y += other.config.dims.height * 0.75;
-    _d.sub(eye);
-    const dist = _d.length();
-    if (dist > this.diff.view * this.match.weather.view) return false;
-    _d.divideScalar(dist);
-    const r = this.match.world.collision.raycast(eye, _d, dist - 2, { trees: 'count', step: 2.5 });
-    // hustý les skrývá, zblízka však nepomůže
-    return r.type === null && (r.trees < 4 || dist < 45);
+  /** Zkušená posádka se po zásahu zakouří, když už je na tom zle nebo nemůže odjet */
+  #hide() {
+    const t = this.tank; if (!t.smokes || t.smokeWait || this.role === 'boss' || this.diff.cover < 0.5 || this.match.time - t.lastHitTime > 2) return false;
+    return (t.hp < t.maxHp * 0.4 || t.modules.track > 3) && (t.smokes > 1 || t.hp < t.maxHp * 0.25);
   }
+
+  // ---------- vnímání ----------
+  /** Slabší posádka si tanku všimne až zblízka; koho už má v hledáčku, toho hned neztratí */
+  canSee(other) { return sees(this.tank, other, this.match, Math.min(1.15, this.diff.view / 240 * (other === this.target ? 1.15 : 1)), 4); }
 
   /** Dělostřelectvo střílí i na cíle, které hlásí spojenci. */
   #reported(t) {
@@ -132,7 +130,7 @@ export class AIController {
     let best = null, bs = -1e9;
     for (let i = 0; i < 26; i++) {
       const a = Math.atan2(t.pos.x - f.x, t.pos.z - f.z) + this.rng.gauss() * 0.7, r = this.rng.range(48, 125), x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; if (!W.nav.isFree(x, z)) continue;
-      let bush = 0; W.collision.query(x, z, 13, (c) => { if (c.active !== false && c.tree) bush++; });
+      let bush = 0; for (const b of foliage(W, x, z, 13)) bush += b.k * 2;
       _o.set(x, W.field.heightAt(x, z) + 2.4, z); _d.set(f.x, W.field.heightAt(f.x, f.z) + 2, f.z).sub(_o); const l = _d.length(); _d.divideScalar(l); const see = W.collision.raycast(_o, _d, Math.min(l, 70), { trees: 'ignore', step: 4 }).type === null;
       const s = Math.min(bush, 7) * 5 + (see ? 26 : 0) + W.field.heightAt(x, z) * 0.6 - Math.hypot(x - t.pos.x, z - t.pos.z) * 0.14; if (s > bs) { bs = s; best = { x, z }; }
     }

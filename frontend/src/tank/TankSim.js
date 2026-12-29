@@ -1,5 +1,6 @@
 // Simulace jednoho tanku: pohyb, věž, zaměřování, pancíř. Nezná vykreslování.
 
+import { SMOKES } from '../game/smoke.js';
 import { Vector3, Quaternion, Matrix4 } from 'three';
 import { clamp, damp, approach, wrapAngle } from '../utils/math.js';
 import { OBJECTS } from '../environment/objectDefs.js';
@@ -11,7 +12,7 @@ const _q = new Quaternion(), _qt = new Quaternion(), _qp = new Quaternion(), _m 
 const Y = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0);
 
 /** Prázdný povel. Stejná struktura se bude posílat po síti. */
-export const makeCommand = () => ({ throttle: 0, steer: 0, brake: false, aim: null, fire: false, repair: false, shell: 0 });
+export const makeCommand = () => ({ throttle: 0, steer: 0, brake: false, aim: null, fire: false, repair: false, smoke: false, shell: 0 });
 
 /** Části, které může zásah vyřadit: doba opravy posádkou v sekundách a odolnost po opravě */
 export const MODULES = { track: { name: 'Pás', fix: 20 }, engine: { name: 'Motor', fix: 30 }, gun: { name: 'Dělo', fix: 30 } };
@@ -53,6 +54,7 @@ export class TankSim {
     this.blocked = false;
     this.lastHitBy = null; this.lastHitTime = -99;
     this.modules = { track: 0, engine: 0, gun: 0 }; this.guard = { track: 0, engine: 0, gun: 0 }; this.brokenSide = 1;
+    this.smokes = SMOKES; this.smokeWait = 0; // kouřové granáty
     this.fixed = []; // části, které posádka právě opravila
     this.shell = 0;
     this.stats = { shots: 0, hits: 0, pens: 0, damage: 0, kills: 0, score: 0, taken: 0, bounced: 0, blocked: 0, modules: 0, capture: 0, houses: 0, trees: 0, bigger: 0, far: 0 };
@@ -91,7 +93,7 @@ export class TankSim {
     this.#alignToGround(world, dt);
     if (this.alive) this.#aim(dt, cmd);
     this.reload = Math.max(0, this.reload - dt);
-    this.repairCooldown = Math.max(0, this.repairCooldown - dt);
+    this.repairCooldown = Math.max(0, this.repairCooldown - dt); this.smokeWait = Math.max(0, this.smokeWait - dt);
     for (const k in this.modules) {
       if (this.modules[k] > 0) { this.modules[k] = Math.max(0, this.modules[k] - dt); if (!this.modules[k]) { this.guard[k] = GUARD; this.fixed.push(k); } } else if (this.guard[k] > 0) this.guard[k] -= dt;
     }
@@ -282,14 +284,13 @@ export class TankSim {
       this.charge = Math.sqrt(g.gravity * dd * dd * (1 + tan * tan) / (2 * k)); this.flight = dd / (this.charge * Math.cos(g.arc));
     } else { const disc = v2 * v2 - G * (G * d * d + 2 * dy * v2); tan = disc > 0 ? (v2 - Math.sqrt(disc)) / (G * d) : 1; }
     _b.set(dx / d, tan, dz / d).normalize().applyQuaternion(_q.copy(this.quat).invert());
-    const wantYaw = Math.atan2(_b.x, _b.z), wantPitch = Math.asin(clamp(_b.y, -1, 1));
+    const wantYaw = this.wantYaw = Math.atan2(_b.x, _b.z), wantPitch = Math.asin(clamp(_b.y, -1, 1));
 
     const old = this.turretYaw;
     const diff = t.limit ? clamp(wantYaw, -t.limit, t.limit) - this.turretYaw : wrapAngle(wantYaw - this.turretYaw);
     this.turretYaw = wrapAngle(this.turretYaw + clamp(diff, -t.traverse * dt, t.traverse * dt));
     this.turretRate = Math.abs(diff) < 0.01 ? 0 : wrapAngle(this.turretYaw - old) / dt;
     this.gunPitch = approach(this.gunPitch, clamp(wantPitch, g.minPitch, g.maxPitch), g.elevation * dt);
-    this.tooLow = wantPitch < g.minPitch - 0.012; // níž už dělo sklonit nejde
     this.aimError = Math.hypot(wrapAngle(wantYaw - this.turretYaw), wantPitch - this.gunPitch);
   }
 

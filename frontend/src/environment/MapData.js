@@ -171,6 +171,12 @@ export function buildMapData(def) {
     decor.push({ x, z, y: y - 0.3, kind: rng.pick(sc.kinds), scale: rng.range(0.8, 1.35), rot: rng() * 6.28, index: -1 });
   }
 
+  // vysoké křoviny: skupiny keřů, za kterými se tank schová
+  for (let i = 0; i < (sc.thickets ?? 46); i++) {
+    const cx = rng.range(-field.half + 20, field.half - 20), cz = rng.range(-field.half + 20, field.half - 20), a = rng() * 6.283; if (!okSpot(cx, cz, 2, 0.85)) continue;
+    for (let k = 0, n = rng.int(4, 6); k < n; k++) { const l = (k - (n - 1) / 2) * 1.9, w = rng.range(-0.8, 0.8), x = cx + Math.cos(a) * l - Math.sin(a) * w, z = cz + Math.sin(a) * l + Math.cos(a) * w; if (okSpot(x, z, 0.6, 0.75)) bushes.push({ x, z, y: field.heightAt(x, z), s: rng.range(1.9, 2.6), rot: rng() * 6 }); }
+  }
+
   const nav = new NavGrid(field, collision);
   return { def, field, raw, collision, nav, objects, roads, splat, splatN: SN, trees, rocks, bushes, decor };
 }

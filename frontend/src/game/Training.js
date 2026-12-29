@@ -1,8 +1,11 @@
 // Výcvik: krátká bitva s nehybnými cíli, která krok po kroku ukáže ovládání a pravidla.
 // Nezná grafiku; hra jí předává úhel kamery a události zápasu.
 
+import { SMOKES } from './smoke.js';
+import { coverOf } from './spotting.js';
+
 /** Rozmístění na mapě Zelené údolí (louky na jihu) */
-export const TRAINING = { map: 'udoli', tank: 'vosa', start: [-91, -125, 1.35], mark: [-50, -116], side: ['zajac', 0, -117, 0], front: ['dogge', -13, -80, -2.34], soft: ['hagel', -31, -31, 1.22], base: [-63, -85] };
+export const TRAINING = { map: 'udoli', tank: 'vosa', start: [-91, -125, 1.35], mark: [-50, -116], side: ['zajac', 0, -117, 0], front: ['dogge', -13, -80, -2.34], soft: ['hagel', -31, -31, 1.22], bush: [-74, -20], base: [-63, -85] };
 export const TRAINING_CREDITS = 5000;
 
 const near = (t, [x, z], r) => Math.hypot(t.pos.x - x, t.pos.z - z) < r;
@@ -15,6 +18,8 @@ const STEPS = [
   { text: 'Boky a záď jsou slabší. Objeďte ho a prorazte mu bok.', target: 'front', done: (g) => !g.targets.front.alive, on: (g, e) => e.type === 'impact' && e.target === 'front' && e.result === 'pen' },
   { text: 'Klávesou 2 nabijte tříštivou střelu a zasáhněte dělostřelectvo. Na slabý pancíř bolí nejvíc.', hint: 'Klávesou 1 se vrátíte k průbojné.', target: 'soft', on: (g, e) => e.type === 'impact' && e.target === 'soft' && e.shell === 1 && e.damage > 0 },
   { text: 'Přetrhl se vám pás a tank stojí. Klávesou R ho hned opravíte.', start: (g) => { g.player.repairCooldown = 0; g.player.guard.track = 0; g.player.breakModule('track'); g.player.modules.track = 1e6; g.match.events.push({ type: 'module', id: g.player.id, module: 'track', on: true }); }, done: (g) => !g.player.modules.track },
+  { text: 'Zajeďte ke značce za křoví a zastavte. Přes křoví vás soupeř uvidí až zblízka.', hint: 'Oko vedle rychlosti ukazuje, z jaké dálky jste vidět. Zelené znamená schovaný, červené odhalený.', mark: TRAINING.bush, done: (g) => near(g.player, TRAINING.bush, 7) && Math.abs(g.player.speed) < 0.5 && coverOf(g.player, g.match.world, 0, 1) > 0.7 },
+  { text: 'Klávesou F vypusťte kouř. Přes clonu vás nikdo neodhalí, ale střely jí proletí.', hint: 'Na bitvu máte dva granáty.', start: (g) => { g.player.smokes = SMOKES; g.player.smokeWait = 0; }, done: (g) => g.player.smokes < SMOKES },
   { text: 'Vjeďte do kruhu a obsaďte základnu. Body přibývají, jen když v kruhu nestojí soupeř.', mark: TRAINING.base, start: (g) => { g.player.shell = 0; g.match.base.open = true; g.match.base.speed = 7; }, done: (g) => g.match.base.points >= 100 },
 ];
 

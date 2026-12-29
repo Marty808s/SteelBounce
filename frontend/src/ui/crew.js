@@ -1,17 +1,11 @@
 // Hlášky posádky (zatím jen text). Každá událost má několik variant, priorita rozhoduje, co se ozve dřív.
 export const SPEAKER = { commander: 'Velitel', gunner: 'Střelec', driver: 'Řidič', loader: 'Nabíječ', radio: 'Radista' };
 export const LINES = {
-  pen: { who: 'gunner', p: 1, text: ['Průstřel!', 'Zásah, prošlo to!', 'Ten to cítil!'] },
-  bounce: { who: 'gunner', p: 1, text: ['Neprošlo to!', 'Tudy ne, zkusím bok.', 'Pancíř drží, musíme jinam.'] },
-  rico: { who: 'gunner', p: 1, text: ['Odrazilo se to!', 'Sklouzlo to po pancíři!'] },
   kill: { who: 'commander', p: 4, text: ['Je hotový, hledejte další cíl.', 'Vyřazen! Dobrá práce.', 'O jednoho míň.'] },
-  held: { who: 'driver', p: 1, text: ['Odrazilo se to od nás!', 'Pancíř vydržel!', 'To jen zadunělo.'] },
-  hurt: { who: 'commander', p: 2, text: ['Dostali jsme zásah!', 'Jsme zasažení, změňte místo!', 'Prorazili nás!'] },
   low: { who: 'commander', p: 5, text: ['Moc toho už nevydržíme, do krytu!', 'Ještě jeden zásah a je konec!'] },
   track: { who: 'driver', p: 5, text: ['Jsme bez pásu!', 'Pás je pryč, stojíme!'] },
   engine: { who: 'driver', p: 5, text: ['Hoří motor!', 'Motor nemá sílu!'] },
   gun: { who: 'loader', p: 5, text: ['Dělo je poškozené!', 'Dělo netrefí ani vrata!'] },
-  fixed: { who: 'driver', p: 3, text: ['Opraveno, jedeme!', 'Zase to běží!'] },
   spot: { who: 'radio', p: 2, text: ['Vidím nepřítele!', 'Nepřítel na dohled!'] },
   ally: { who: 'radio', p: 3, text: ['Přišli jsme o spojence.', 'Jeden z našich se neozývá.'] },
   follow: { who: 'ally', p: 4, text: ['Rozumím, jedeme k vám.', 'Držíme se za vámi.'] },

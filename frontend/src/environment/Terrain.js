@@ -99,6 +99,8 @@ export function terrainMaterial(data, quality = {}, trace = null) {
 }
 
 export class Terrain {
+  /** Od jaké dálky se terén kreslí hrubší sítí */
+  setReach(v) { for (const l of this.chunks) l.levels.forEach((e, i) => (e.distance = [0, 130, 260][i] * v)); }
   constructor(scene, data, quality, trace) {
     this.group = new THREE.Group(); scene.add(this.group); this.ultra = !!quality?.ultra;
     const { field } = data, mat = this.mat = terrainMaterial(data, quality, trace), size = field.size / CHUNKS, cells = field.cells / CHUNKS;
@@ -112,7 +114,7 @@ export class Terrain {
         
         lod.addLevel(mesh, dist, 0.05);
       });
-      this.group.add(lod);
+      this.group.add(lod); this.chunks.push(lod);
     }
     this.#outer(data);
     if (field.water != null) this.#water(data);

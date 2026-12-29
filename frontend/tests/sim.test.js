@@ -131,7 +131,7 @@ test('multiplayer: snímek a povel přežijí serializaci', () => {
   for (let i = 0; i < 300; i++) a.step(new Map([['player', { ...makeCommand(), throttle: 1 }]]));
   applySnapshot(b, JSON.parse(JSON.stringify(encodeSnapshot(a))));
   a.tanks.forEach((t, i) => assert.ok(t.pos.distanceTo(b.tanks[i].pos) < 0.01));
-  const c = { throttle: 1, steer: -0.5, brake: false, aim: { x: 1, y: 2, z: 3 }, fire: true, repair: false, shell: 1 };
+  const c = { throttle: 1, steer: -0.5, brake: false, aim: { x: 1, y: 2, z: 3 }, fire: true, repair: false, shell: 1, smoke: true };
   assert.deepEqual(decodeCommand(JSON.parse(JSON.stringify(encodeCommand(7, c)))), { tick: 7, cmd: c });
 });
 test('led na jezeře: tank po něm jede, ale hůř brzdí', () => {
@@ -177,8 +177,8 @@ test('výcvik: všechny kroky jdou projít v daném pořadí', () => {
   const fire = (t) => () => { cmd.throttle = cmd.steer = 0; cmd.aim = t.pos.clone().add(new Vector3(0, 0.95, 0)); cmd.fire = P.aimError < 0.004 && P.dispersion < P.config.gun.dispersion * 1.3; };
   T.look(2); run(0, 3); run(1, 30, to(TRAINING.mark)); run(2, 40, fire(T.targets.side)); run(3, 30, fire(T.targets.front)); assert.ok(T.targets.front.alive, 'z čela prorazit nejde');
   const F = T.targets.front, flank = [F.pos.x - 17, F.pos.z + 17]; let there = false; cmd.fire = false; run(4, 60, () => { there ||= Math.hypot(P.pos.x - flank[0], P.pos.z - flank[1]) < 9; if (there) fire(F)(); else { cmd.fire = false; to(flank)(); } });
-  P.spawn(-22, -66, -0.3, m.world); cmd.shell = 1; run(5, 60, fire(T.targets.soft)); cmd.fire = false; assert.ok(P.modules.track > 0, 'pás je přetržený'); run(6, 5, () => { cmd.repair = true; }); assert.equal(P.modules.track, 0); P.spawn(...TRAINING.base, 0, m.world); run(7, 40, () => { cmd.throttle = cmd.steer = 0; });
-  assert.ok(T.done); assert.equal(m.state, 'won'); assert.equal(m.reason, 'training'); assert.equal(seen.length, 8);
+  P.spawn(-22, -66, -0.3, m.world); cmd.shell = 1; run(5, 60, fire(T.targets.soft)); cmd.fire = false; assert.ok(P.modules.track > 0, 'pás je přetržený'); run(6, 5, () => { cmd.repair = true; }); assert.equal(P.modules.track, 0); cmd.repair = false; run(7, 60, () => { if (Math.hypot(P.pos.x - TRAINING.bush[0], P.pos.z - TRAINING.bush[1]) > 3) to(TRAINING.bush)(); else cmd.throttle = cmd.steer = 0; }); run(8, 5, () => { cmd.smoke = true; }); cmd.smoke = false; P.spawn(...TRAINING.base, 0, m.world); run(9, 40, () => { cmd.throttle = cmd.steer = 0; });
+  assert.ok(T.done); assert.equal(m.state, 'won'); assert.equal(m.reason, 'training'); assert.equal(seen.length, 10);
 });
 test('počasí: mění vzhled i pravidla, mapu nechává být', () => {
   const def = MAPS[0], before = JSON.stringify(def.look); for (const id of CONDITION_IDS) for (const d of MAPS) { const c = applyCondition(d, id); assert.equal(c.condition, id); assert.equal(c.height, d.height); assert.ok(/^#[0-9a-f]{6}$/.test(c.look.fog.color) && c.look.fog.density > 0, `${d.id} ${id}`); } assert.equal(JSON.stringify(def.look), before);

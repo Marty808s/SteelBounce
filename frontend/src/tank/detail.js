@@ -148,7 +148,7 @@ export function detail(k, gear, model) {
     if (N.cast) c.put(0.45, 1.05, 0.34, 0.08, D.cast(`${cfg.tier}${(r() * 90 | 0) + 10}-${(r() * 900 | 0) + 100}`), { Ru: 0.5, Rv: 0.4, lean: 2.4 });
     // střecha trupu: víčka nádrží, krycí desky, světlo, houkačka, spáry
     const h = hull.top, rear = -L * 0.62, front = L * 0.62;
-    if (!ownHull) { if (N.notek) h.put(W * 0.78, L * 0.72, 0.17, 0.2, D.notek, { R: 0.6 }); if (N.horn) h.put(W * 0.72, L * 0.74, 0.13, 0.15, D.horn, { R: 0.7, lean: 0.9 }); if (N.siren) h.put(W * 0.72, L * 0.74, 0.17, 0.17, D.siren, { R: 0.7, lean: 0.9 }); h.put(0, rear, 0.62, 0.5, D.hatchPlate(0.58, 0.46), { R: 0.7 }); h.put(0, T[2] + R + 0.2, 0.32, 0.32, D.vent(0.12), { Ru: 0.5, Rv: 0.5 }); }
+    if (!ownHull) { if (N.notek) h.put(W * 0.78, L * 0.72, 0.17, 0.2, D.notek, { R: 0.6 }); if (N.horn) h.put(W * 0.72, L * 0.74, 0.13, 0.15, D.horn, { R: 0.7, lean: 0.9 }); if (N.siren) h.put(W * 0.72, L * 0.74, 0.17, 0.17, D.siren, { R: 0.7, lean: 0.9 }); h.put(0, rear, 0.62, 0.5, D.hatchPlate(0.58, 0.46), { R: 0.7 }); if (!k.cased) h.put(0, T[2] + R + 0.2, 0.32, 0.32, D.vent(0.12), { Ru: 0.5, Rv: 0.5 }); }
     for (const s of [-1, 1]) { h.put(s * W * 0.45, rear + 0.3, 0.2, 0.2, D.cap(0.07), { R: 0.7 }); h.put(s * W * 0.5, rear, 0.12, 0.17, D.liftRing, { R: 0.8 }); h.put(s * W * 0.5, front, 0.12, 0.17, D.liftRing, { R: 0.8, lean: 0.8 }); h.put(s * W * 0.3, rear, 0.03, 0.8, D.seam(0.8, 4, true), { R: 0.6 }); }
     h.put(0, T[2] - R - 0.12, 1.3, 0.09, D.seam(1.3, 7), { Ru: 0.4, Rv: 0.4 });
     if (own) return;

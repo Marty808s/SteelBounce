@@ -4,6 +4,7 @@
 import { Client } from '@colyseus/sdk';
 import { FAR, Match, TICK } from '../game/Match.js';
 import { reviveEvent } from './protocol.js';
+import { getTank } from '../tank/TankRegistry.js';
 import { OnlineSync, copyRow } from './Sync.js';
 import { SERVER_URL } from './online.js';
 import { tr } from '../i18n.js';
@@ -51,7 +52,7 @@ export class OnlineSession {
   /** Rychlá hra (size), nová místnost pro pozvané (invite), nebo připojení kódem (code) */
   static async connect({ name, tank, size = 1, code = null, invite = null }) {
     const client = new Client(SERVER_URL), me = { name, tank };
-    const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size }));
+    const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size, tier: getTank(tank).tier }));
     room.onMessage('ping', () => room.send('pong')); // server si měří odezvu
     if (!room.state?.players) await new Promise((resolve) => room.onStateChange.once(resolve));
     return room;
@@ -64,13 +65,13 @@ export class OnlineSession {
 
   get alpha() { return this.sync.alpha; }
 
-  sendCommand(cmd) { this.cmd = cmd; if (cmd.fire) this.once.fire = true; if (cmd.repair) this.once.repair = true; }
+  sendCommand(cmd) { this.cmd = cmd; if (cmd.fire) this.once.fire = true; if (cmd.repair) this.once.repair = true; if (cmd.smoke) this.once.smoke = true; }
 
   /** Povely odcházejí 60× za sekundu; krátké stisky mezi tím se neztratí */
   #send(cmd) {
     const seq = this.sync.sent_(cmd);
     this.room.send('cmd', {
-      seq, throttle: cmd.throttle, steer: cmd.steer, brake: cmd.brake, fire: cmd.fire || !!this.once.fire, repair: cmd.repair || !!this.once.repair, shell: cmd.shell,
+      seq, throttle: cmd.throttle, steer: cmd.steer, brake: cmd.brake, fire: cmd.fire || !!this.once.fire, repair: cmd.repair || !!this.once.repair, smoke: cmd.smoke || !!this.once.smoke, shell: cmd.shell,
       aim: cmd.aim ? { x: cmd.aim.x, y: cmd.aim.y, z: cmd.aim.z } : null,
     });
     this.once = {};
@@ -91,7 +92,8 @@ export class OnlineSession {
   /** Statistiky do výsledků a rozbité objekty, aby zaměřovač neviděl překážky, které už nestojí */
   #track(e) {
     const m = this.match, by = m.byId.get(e.type === 'shot' ? e.id : e.type === 'impact' ? e.shooter : e.by)?.stats;
-    if (e.type === 'shot') by.shots++;
+    if (e.type === 'smoke') m.addSmoke(e);
+    else if (e.type === 'shot') by.shots++;
     else if (e.type === 'impact' && e.target && e.result !== 'wreck') {
       const t = m.byId.get(e.target);
       if (e.result !== 'ram') by.hits++; if (e.result === 'pen') { by.pens++; if (m.byId.get(e.shooter).pos.distanceTo(e.pos) >= FAR) by.far++; }

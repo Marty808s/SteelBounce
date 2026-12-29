@@ -1,7 +1,7 @@
 // Obři série E a Buran. Tvary vycházejí z obecných znaků pokusných těžkých strojů, žádný není kopií konkrétního tanku.
 import * as THREE from 'three';
 import { box, cyl, ring, prism, loft, at, mirror, scalePts, superellipse, C } from '../kit.js';
-import { gear, fenders, brake, visor } from './shared.js';
+import { gear, fenders, brake, visor, casing } from './shared.js';
 import * as sssr from './sssr.js';
 const H = 'hull', T = 'turret', G = 'gun', B = 'barrel';
 const R = (y, a, b, n, oz = 0) => ({ y, pts: superellipse(a, b, n, 36, oz) });
@@ -71,9 +71,9 @@ export const snapper = { ownHull: false, paint: { seed: 921, style: 'blob', colo
     k.toolbox(H, s * 1.78, 1.16, -1.9, 0.5, 0.32, 1.5); k.toolbox(H, s * 1.78, 1.16, 0.2, 0.5, 0.26, 1.1); k.jerrycan(H, s * 1.75, 1.16, 1.35, 0); k.headlight(H, s * 1.55, 1.32, 2.95, 0.095); k.hook(H, s * 0.6, 0.78, 3.42); k.metal(H, at(ring(0.09, 0.028, 'x', 16), s * 1.0, 1.44, -2.4), C.steel); k.exhaust(H, s * 0.75, 1.34, -3.05, 0.45, 0.11);
   });
   k.cupola(H, 0.55, 2.02, 0.1, 0.34, 0.22, 7); k.mg(H, 0.55, 2.62, 0.35, 1.2); k.hatch(H, -0.5, 2.03, 0.15, 0.26, { ry: 90 }); k.periscope(H, -0.45, 2.03, 0.75); k.periscope(H, 0.35, 2.02, 0.95); k.grille(H, 0, 1.32, -2.1, 1.7, 1.2, 12); k.roll(H, 0, 1.42, -1.52, 1.5, 0.13); k.spareLinks(H, 0, 1.24, 3.05, 3, 0.7, { rx: -72 }); k.antenna(H, -0.85, 1.95, -0.75, 2.2); k.decal(H, 1.22, 1.6, 0.35, 90, 8, 0.46, 'star'); k.decal(H, -1.22, 1.6, 0.35, -90, 8, 0.46, 'star'); k.decal(H, 1.2, 1.55, -0.5, 90, 8, 0.34); k.decal(H, -1.2, 1.55, -0.5, -90, 8, 0.34);
-  k.metal(T, at(cyl(0.4, 0.5, 0.2, 'y', 18), 0, 0.05, 0), C.steel);
+  casing(k, { y0: 1.15, y1: 2.02, z: 2.72, b: 1.2, w: 0.72, lean: 0.35 });
   // kulatá masivní maska
-  k.paint(G, at(cyl(0.62, 0.56, 0.42, 'z', 34), 0, 0, 0.36)); k.paint(G, at(cyl(0.56, 0.34, 0.26, 'z', 34), 0, 0, 0.7)); k.paint(G, at(cyl(0.27, 0.2, 0.4, 'z', 24), 0, 0, 1.0)); k.fine(() => { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; k.bolt(G, Math.sin(a) * 0.5, Math.cos(a) * 0.5, 0.62, [0, 0, 1], 0.026); } });
+  k.paint(G, at(new THREE.SphereGeometry(0.42, 34, 20), 0, 0, 0.26)); k.paint(G, at(cyl(0.41, 0.38, 0.3, 'z', 34), 0, 0, 0.5)); k.paint(G, at(cyl(0.38, 0.26, 0.2, 'z', 34), 0, 0, 0.75)); k.paint(G, at(cyl(0.25, 0.19, 0.4, 'z', 24), 0, 0, 1.0)); k.fine(() => { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; k.bolt(G, Math.sin(a) * 0.33, Math.cos(a) * 0.33, 0.745, [0, 0, 1], 0.026); } });
   k.barrel([[1.1, 0.155], [2.4, 0.14], [2.4, 0.126], [4.5, 0.104]]); brake(k, 4.89, 0.105, 'double'); k.bore(4.89, 0.062);
   return gear({ x: 1.66, w: 1.0, p: 0.165, road: [0.27, [2.35, 1.78, 1.21, 0.64, 0.07, -0.5, -1.07, -1.64, -2.21], 'double'], drive: [0.32, 0.64, -2.88], idler: [0.3, 0.62, 2.86], ret: [0.09, 0.84, [1.9, 0.7, -0.5, -1.7]] });
 } };
@@ -149,9 +149,9 @@ export const frettchen = { paint: { seed: 961, style: 'blob', colors: ['#9c8a5c'
   k.paint(H, at(cyl(0.24, 0.27, 0.07, 'y', 24), -0.42, 1.51, -0.78)); k.paint(H, at(box(0.28, 0.14, 0.34, 0.05), -0.42, 1.59, -0.78)); k.metal(H, at(cyl(0.024, 0.02, 0.52, 'z', 10), -0.42, 1.6, -0.38), C.dark);
   k.grille(H, 0, 1.38, -1.86, 1.3, 0.8, 9, -14); k.spareLinks(H, -0.62, 1.03, 2.34, 3, 0.42, { rx: -71 }); k.cable(H, [[0.95, 1.35, 1.35], [1.34, 1.24, 0.7], [1.34, 1.24, -0.9]], 0.022); k.shovel(H, -1.24, 0.95, 1.6, 0.7); k.antenna(H, 0.8, 1.48, -1.1, 1.7);
   k.decal(H, 1.32, 1.2, -0.2, 90, 32, 0.36); k.decal(H, -1.32, 1.2, -0.2, -90, 32, 0.36);
-  k.paint(T, at(cyl(0.34, 0.34, 0.34, 'z', 26), 0, 0.28, 0.2));
+  casing(k, { y0: 0.95, y1: 1.47, z: 1.93, b: 0.75, w: 0.44 });
   // hrncovitá maska a dlouhá štíhlá hlaveň
-  k.paint(G, at(new THREE.SphereGeometry(0.31, 26, 16), 0, 0, 0.02)); k.paint(G, at(cyl(0.29, 0.22, 0.34, 'z', 28), 0, 0, 0.32)); k.paint(G, at(cyl(0.22, 0.13, 0.24, 'z', 26), 0, 0, 0.6)); k.fine(() => { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.bolt(G, Math.sin(a) * 0.24, Math.cos(a) * 0.24, 0.49, [0, 0, 1], 0.02); } });
+  k.paint(G, at(new THREE.SphereGeometry(0.25, 28, 18), 0, 0, 0.1)); k.paint(G, at(cyl(0.235, 0.2, 0.3, 'z', 28), 0, 0, 0.34)); k.paint(G, at(cyl(0.2, 0.12, 0.22, 'z', 26), 0, 0, 0.6)); k.fine(() => { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.bolt(G, Math.sin(a) * 0.17, Math.cos(a) * 0.17, 0.52, [0, 0, 1], 0.02); } });
   k.barrel([[0.7, 0.095], [1.75, 0.084], [1.75, 0.075], [3.06, 0.06]]); k.barrel([[3.04, 0.078], [3.19, 0.078]]); k.bore(3.19, 0.042);
   return gear({ x: 1.22, w: 0.54, p: 0.14, road: [0.4, [1.7, 0.86, 0.02, -0.82, -1.66], 'steel'], drive: [0.3, 0.66, 2.3], idler: [0.28, 0.6, -2.34], sag: 0.05, rest: true });
 }) };

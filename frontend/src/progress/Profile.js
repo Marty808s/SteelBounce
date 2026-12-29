@@ -39,7 +39,7 @@ export class Profile {
       if (Number.isFinite(d.gold)) base.gold = Math.max(0, Math.floor(d.gold));
       if (Array.isArray(d.camos)) base.camos = CAMOS.filter((c) => d.camos.includes(c.id)).map((c) => c.id);
       for (const m of MEDALS) { const n = d.medals?.[m.id] | 0; if (n > 0) base.medals[m.id] = n; }
-      base.missions = cleanMissions(d.missions); base.daily = cleanDaily(d.daily); base.trained = d.trained === true; for (const m of CAMPAIGN) { const b = (d.campaign?.[m.id] | 0) & 7; if (b & 1) base.campaign[m.id] = b; }
+      if (typeof d.goal === 'string') base.goal = d.goal; base.missions = cleanMissions(d.missions); base.daily = cleanDaily(d.daily); base.trained = d.trained === true; for (const m of CAMPAIGN) { const b = (d.campaign?.[m.id] | 0) & 7; if (b & 1) base.campaign[m.id] = b; }
       for (const t of TANKS) { const s = d.tanks?.[t.id]; if (s) base.tanks[t.id] = { xp: Math.max(0, +s.xp || 0), up: Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, Math.min(MAX_STEP, Math.max(0, s.up?.[k] | 0))])), ...(base.camos.includes(s.camo) ? { camo: s.camo } : {}) }; }
       for (const [id, [price, tier]] of Object.entries(REMOVED)) {
         const s = d.tanks?.[id]; if (!s) continue;
@@ -116,9 +116,21 @@ export class Profile {
     if (![t.parent, t.alt].some((p) => p && this.owns(p) && this.level(p) >= NEXT_TANK_LEVEL)) return 'locked';
     return this.credits >= t.price ? 'buyable' : 'poor';
   }
+  /** Tank, na který hráč šetří: zvolený, jinak nejlevnější další v pořadí (nejdřív ten, co navazuje na tank `near`) */
+  goal(near = null) {
+    const tree = TANKS.filter((t) => t.parent && !t.premium && !this.owns(t.id)), own = tree.find((t) => t.id === this.data.goal); if (own) return own.id;
+    const next = tree.filter((t) => this.owns(t.parent) || (t.alt && this.owns(t.alt))).sort((a, b) => a.price - b.price); return (next.find((t) => t.parent === near || t.alt === near) || next[0])?.id || null;
+  }
+  setGoal(id) { this.data.goal = id; this.save(); }
+  /** Co k tanku ještě chybí. step = nejbližší tank na cestě, který hráč nemá; from = tank, se kterým se k němu dostane */
+  plan(id) {
+    let t = getTank(id); const has = (q) => [q.parent, q.alt].filter((p) => p && this.owns(p)); while (!has(t).length && t.parent) t = getTank(t.parent);
+    const from = has(t).sort((a, b) => this.level(b) - this.level(a) || this.xp(b) - this.xp(a))[0]; if (!from) return null;
+    const need = this.xpFor(from, NEXT_TANK_LEVEL); return { id, step: t.id, from, level: Math.min(NEXT_TANK_LEVEL, this.level(from)), xp: Math.min(1, this.xp(from) / need), steel: Math.min(1, this.credits / t.price), price: t.price, ready: this.tankState(t.id) === 'buyable' };
+  }
   buyTank(id) {
     if (this.tankState(id) !== 'buyable') return false;
-    const t = getTank(id); if (t.premium) this.data.gold -= t.gold; else this.data.credits -= t.price; this.data.tanks[id] = { xp: 0, up: {} }; this.save(); return true;
+    const t = getTank(id); if (t.premium) this.data.gold -= t.gold; else this.data.credits -= t.price; this.data.tanks[id] = { xp: 0, up: {} }; if (this.data.goal === id) delete this.data.goal; this.save(); return true;
   }
   /** { state: max | locked | poor | buyable, step, cost, level } */
   upgradeState(id, k) {

@@ -98,6 +98,8 @@ export class AudioSystem {
   /** Zpráva ve vysílačce: dvě krátká klapnutí */
   radio() { this.#play('click', { g: 0.35, rate: 1.7, wet: 0 }); this.#play('click', { g: 0.22, rate: 1.25, t: 0.09, wet: 0 }); }
   /** Tříštivá střela: malý výbuch na povrchu */
+  /** Kouřové granáty: pár dutých bouchnutí a syčení */
+  smoke(pos) { for (let i = 0; i < 4; i++) this.#play('boom', { pos, ref: 26, g: 0.2, rate: 2.3 + i * 0.15, t: i * 0.09 }); }
   burst(pos) { this.#play('boom', { pos, ref: 40, g: 0.55, rate: 1.45 }); }
   /** Tank se zalil vodou */
   gulp(pos) { for (const [t, rate] of [[0, 0.5], [0.25, 0.42], [0.6, 0.36]]) this.#play('dirt', { pos, ref: 40, g: 0.8, rate, t }); }

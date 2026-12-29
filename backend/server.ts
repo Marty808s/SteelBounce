@@ -6,7 +6,7 @@ const HOST = process.env.HOST || "127.0.0.1";
 
 const server = defineServer({
   rooms: {
-    battle: defineRoom(BattleRoom).filterBy(["size"]),
+    battle: defineRoom(BattleRoom).filterBy(["size", "tier"]),
   },
   express: (app) => {
     app.get("/health", (_req: unknown, res: { json: (body: unknown) => void }) => {

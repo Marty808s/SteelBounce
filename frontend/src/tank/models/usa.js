@@ -1,7 +1,7 @@
 // Americké tanky: velké odlitky, vysoké korby, vozíky s dvojicemi kol, kulomet na střeše a bílá hvězda.
 import * as THREE from 'three';
 import { box, cyl, ring, prism, loft, at, mirror, scalePts, superellipse, C } from '../kit.js';
-import { gear, fenders, mgBall, brake, breech, lock, shield } from './shared.js';
+import { gear, fenders, mgBall, brake, breech, lock, shield, casing } from './shared.js';
 import { walls } from './nemecko.js';
 const H = 'hull', T = 'turret', G = 'gun';
 const R = (y, a, b, n, oz = 0) => ({ y, pts: superellipse(a, b, n, 34, oz) });
@@ -72,7 +72,7 @@ export const viper = { paint: { seed: 671, style: 'blob', colors: ['#5d5b38', '#
   // jediný plochý odlitek od čela až k zádi
   k.paint(H, prism([[2.6, 0.42], [3.2, 0.84], [2.7, 1.2], [-2.9, 1.2], [-3.25, 0.9], [-3.0, 0.44]], 2.4, 0.05)); k.paint(H, loft([{ y: 1.0, pts: superellipse(1.72, 3.0, 5, 40, -0.05) }, { y: 1.3, pts: superellipse(1.68, 2.85, 4.5, 40, -0.05) }, { y: 1.75, pts: superellipse(1.42, 2.1, 4, 40, 0.15) }, { y: 2.0, pts: superellipse(1.12, 1.6, 3.6, 40, 0.1) }, { y: 2.06, pts: superellipse(0.9, 1.3, 3.4, 40, 0.05) }], 0.9));
   k.both((s) => { for (let i = 0; i < 6; i++) { k.paint(H, at(box(0.07, 0.62, 0.98, 0.02), s * 1.88, 0.86, 2.4 - i * 1.0)); k.metal(H, at(cyl(0.04, 0.04, 0.05, 'x', 8), s * 1.92, 1.08, 2.4 - i * 1.0)); } k.hook(H, s * 0.8, 0.6, 3.1); k.exhaust(H, s * 0.7, 1.12, -3.2, 0.3, 0.12); k.toolbox(H, s * 1.2, 1.32, -2.0, 0.4, 0.2, 0.9); }); fenders(k, 1.6, 1.12, 0.56, -3.1, 2.9, 0.4); lights(k, 1.3, 1.34, 2.4); k.cupola(H, 0.62, 1.98, 0.25, 0.34, 0.2, 7); k.hatch(H, -0.6, 2.04, 0.35, 0.26, { ry: 90 }); k.mg(H, 0.62, 2.52, 0.45, 1.1); k.hatch(H, -0.62, 1.9, 1.25, 0.2, { tilt: 24 }); k.periscope(H, -0.4, 1.98, 1.05); k.grille(H, 0, 1.36, -2.35, 1.6, 0.75, 8, -8); k.antenna(H, -0.9, 1.85, -1.2, 2.0); k.decal(H, 1.62, 1.52, -0.3, 90, 31, 0.5, 'star'); k.decal(H, -1.62, 1.52, -0.3, -90, 31, 0.5, 'star'); k.decal(H, 1.62, 1.52, -1.25, 92, 31, 0.32); k.decal(H, -1.62, 1.52, -1.25, -92, 31, 0.32);
-  k.paint(T, at(cyl(0.62, 0.5, 0.6, 'z', 26), 0, 0.28, 0.25)); k.paint(G, at(new THREE.SphereGeometry(0.44, 24, 16), 0, 0, 0.25)); k.paint(G, at(cyl(0.34, 0.24, 0.5, 'z', 22), 0, 0, 0.65)); k.barrel([[0.85, 0.15], [2.0, 0.132], [2.0, 0.115], [3.7, 0.096]]); brake(k, 4.09, 0.1, 'single'); k.bore(4.09, 0.056);
+  casing(k, { y0: 1.2, y1: 2.05, z: 2.62, b: 1.0, w: 0.62, lean: 0.42 }); k.paint(G, at(new THREE.SphereGeometry(0.37, 28, 18), 0, 0, 0.35)); k.paint(G, at(cyl(0.34, 0.24, 0.5, 'z', 26), 0, 0, 0.68)); k.barrel([[0.85, 0.15], [2.0, 0.132], [2.0, 0.115], [3.7, 0.096]]); brake(k, 4.09, 0.1, 'single'); k.bore(4.09, 0.056);
   return gear({ x: 1.58, w: 0.58, p: 0.15, road: [0.25, [2.25, 1.7, 1.15, 0.6, 0.05, -0.5, -1.05, -1.6, -2.15], 'double'], drive: [0.33, 0.7, -2.78], idler: [0.31, 0.62, 2.72], ret: [0.09, 0.88, [1.8, 0.6, -0.6, -1.8]] });
 } };
 

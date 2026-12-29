@@ -71,6 +71,8 @@ export class Sky {
     this.right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), this.sunDir).normalize();
     this.up = new THREE.Vector3().crossVectors(this.sunDir, this.right);
   }
+  /** Jak daleko sahají stíny */
+  setReach(r) { if (!this.sun.castShadow) return; const c = this.sun.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); this.texel = (r * 2) / this.sun.shadow.mapSize.x; }
   /** Stínová mapa následuje střed dění, zaokrouhlená na texely, aby se stíny nechvěly. */
   update(dt, focus) {
     SNOW.value = this.snow;
