@@ -1,3 +1,4 @@
+import { storage } from '../utils/storage.js';
 const KEY = 'steel-bounce.username';
 
 // Adresa serveru: z .env (VITE_SERVER_URL), při vývoji backend na portu 5174, jinak stejná adresa jako hra.
@@ -17,11 +18,11 @@ export function cleanUsername(name) {
 }
 
 export function loadUsername() {
-  try { return cleanUsername(localStorage.getItem(KEY) || ''); } catch { return ''; }
+  try { return cleanUsername(storage.getItem(KEY) || ''); } catch { return ''; }
 }
 
 export function saveUsername(name) {
   const clean = cleanUsername(name);
-  try { localStorage.setItem(KEY, clean); } catch { /* úložiště nemusí být dostupné */ }
+  try { storage.setItem(KEY, clean); } catch { /* úložiště nemusí být dostupné */ }
   return clean;
 }

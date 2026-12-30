@@ -31,6 +31,8 @@ import { autoTurn } from '../tank/autoTurn.js';
 import { HitXray } from './HitXray.js';
 import { getCamo } from '../progress/camos.js';
 import { PlayerProfile, makeApi } from '../progress/Account.js';
+import { LOGIN, secretLogin } from '../version.js';
+import { allowStorage, storage } from '../utils/storage.js';
 import { startPresence } from '../multiplayer/Presence.js';
 import { TankThumbs } from './TankThumbs.js';
 import { clamp } from '../utils/math.js';
@@ -42,13 +44,13 @@ const NO_KEYS = new Set();
 export class Game {
   constructor({ canvas, hud, menu, load }) {
     this.canvas = canvas; this.loadEl = load; this.hudEl = hud; this.settings = loadSettings(); setLang(this.settings.lang); load.querySelector('span').textContent = tr('Načítám');
-    let store = null; try { store = window.localStorage; } catch { /* zakázané úložiště */ }
-    this.profile = new PlayerProfile(store, makeApi(SERVER_URL)); if (!this.profile.owns(this.settings.tank)) this.settings.tank = 'vosa'; this.username = loadUsername(); this.online = false; this.lobbyRoom = null;
+    if (this.settings.informed) allowStorage(); // jinak se do potvrzení nic nezapisuje
+    this.profile = new PlayerProfile(storage, makeApi(SERVER_URL)); if (!this.profile.owns(this.settings.tank)) this.settings.tank = 'vosa'; this.username = loadUsername(); this.online = false; this.lobbyRoom = null;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 2200); this.rig = new ThirdPersonCamera(this.camera); this.audio = new AudioSystem(); this.audio.volume = this.settings.volume; this.audio.musicVolume = this.settings.music; this.audio.wantMusic = true; this.input = new Input(canvas); this.hud = new Hud(hud); this.topo = new Map(); this.cmd = makeCommand(); this.aim = new THREE.Vector3(); this.state = 'menu';
     this.menu = new Menu(menu, {
-      settings: this.settings, sound: (k) => { this.audio.unlock(); this.audio.click(k); }, change: (k, v) => this.change(k, v), mapCanvas: (id) => this.mapCanvas(id), onScreen: (n) => { this.showroom?.setScreen(n); if (n !== 'tanks') this.showTank(this.settings.tank); },
+      settings: this.settings, sound: (k) => { this.audio.unlock(); this.audio.click(k); }, change: (k, v) => this.change(k, v), allowStorage, mapCanvas: (id) => this.mapCanvas(id), onScreen: (n) => { this.showroom?.setScreen(n); if (n !== 'tanks') this.showTank(this.settings.tank); },
       profile: this.profile, account: () => this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id),
       backup: () => this.profile.backup(), restore: (t) => { if (!this.profile.restore(t)) return false; if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); this.showTank(this.settings.tank); return true; },
       tryCamo: (id, c) => this.showTank(id, getCamo(c)),
@@ -62,7 +64,9 @@ export class Game {
     this.profile.onChange = () => { if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); if (this.state === 'menu') this.menu.refresh(); };
     this.profile.onSignedOut = () => { this.profile.onChange(); if (this.state === 'menu') this.menu.open('account', { lost: true }); };
     this.input.full = this.settings.full; this.input.onUnlock = () => { if (this.state === 'play') this.pause(); };
-    addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (this.state === 'play') this.pause(); });
+    addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; 
+      // Esc pauzu otevře a dalším Esc zavře. Krátká prodleva: prohlížeč umí za jedno Esc poslat puštění myši i klávesu.
+      if (this.state === 'play' || this.state === 'wait') this.pause(); else if (this.state === 'pause' && this.menu.current === 'pause' && performance.now() - this.pausedAt > 350) this.resume(); });
     addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(); });
     // myš patří v bitvě hře: když ji prohlížeč nezamkl (víc monitorů, start online bitvy bez kliknutí), zamkne ji první klik nebo klávesa
     const grab = (e) => { if (this.state === 'play' && !this.input.locked && !this.input.busy && e.code !== 'Escape') this.input.lock(true); }; addEventListener('mousedown', grab, true); addEventListener('keydown', grab, true);
@@ -72,7 +76,7 @@ export class Game {
   }
   async init() {
     await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(); this.menu.root_('main'); if (code) this.menu.open('online', { code }); if (code) this.menu.roomCode = code; } this.loadEl.hidden = true; this.profile.refresh(); startPresence(this.profile.api, (l) => this.menu.setLive(l)); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
+    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(), go = () => { this.menu.root_('main'); if (code) this.menu.open('online', { code }); else if (secretLogin()) this.menu.open('account'); }; if (code) this.menu.roomCode = code; if (this.settings.informed) go(); else this.menu.root_('welcome', go); } this.loadEl.hidden = true; this.profile.refresh(); startPresence(this.profile.api, (l) => this.menu.setLive(l)); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   showTank(id, camo = this.profile.camo(id)) { this.showroom?.setTank(id, camo); }
   mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }
@@ -124,7 +128,7 @@ export class Game {
     } catch (e) {
       const gone = code && (e.code === 522 || e.code === 525 || /not found|locked|expired/i.test(e.message || ''));
       if (/vypršelo/.test(e.message || '')) { this.profile.refresh(); this.#onlineError('Přihlášení vypršelo. Přihlaste se znovu.'); return; }
-      if (/patří hráči/.test(e.message || '')) { this.#onlineError('Tohle jméno patří hráči s účtem. Zvolte jiné, nebo se přihlaste.'); return; }
+      if (/patří hráči/.test(e.message || '')) { this.#onlineError(LOGIN ? 'Tohle jméno patří hráči s účtem. Zvolte jiné, nebo se přihlaste.' : 'Tohle jméno už někdo má. Zkuste jiné.'); return; }
       if (/v garáži nemáte/.test(e.message || '')) { this.profile.refresh(); this.#onlineError('Tenhle tank v garáži nemáte.'); return; }
       this.#onlineError(gone ? 'Místnost s tímhle kódem není, je plná, nebo se v ní právě hraje.' : /novější verzi/.test(e.message || '') ? 'Server má novější verzi hry. Obnovte stránku klávesami Ctrl+F5.' : e.message || 'Server není dostupný'); return;
     }
@@ -163,10 +167,12 @@ export class Game {
   }
   cancelOnline(toMenu = true) { if (this.lobbyRoom) { this.lobbyRoom.leave(); this.lobbyRoom = null; } if (toMenu) { this.state = 'menu'; this.menu.root_('main'); } }
   /** Prohlížeč vyžaduje pro uzamčení myši kliknutí */
-  waitClick() { this.state = 'wait'; this.redraw = true; this.menu.root_('ready'); this.menu.root.onclick = async () => { this.menu.root.onclick = null; if (this.state !== 'wait') return; await this.input.lock(true); if (this.input.active) { this.menu.hide(); this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); } else this.waitClick(); }; }
+  waitClick() { this.state = 'wait'; this.redraw = true; this.menu.root_('ready'); this.menu.root.onclick = async () => { this.menu.root.onclick = null; if (this.state === 'wait') this.#go(); }; }
+  /** Hra se rozběhne hned a na schování kurzoru nečeká: po Esc ho prohlížeč vteřinu odmítá a občas neodpoví vůbec. Kdyby to nevyšlo, zkusí to každý další klik nebo klávesa. */
+  #go() { this.menu.root.onclick = null; this.menu.hide(); this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); this.input.lock(true); }
   /** Online se svět zastavit nedá: menu se otevře přes hru, která běží dál, jen tank stojí bez povelů */
-  pause() { this.state = 'pause'; this.session.halt?.(); this.input.release(); if (!this.online) this.audio.pause(true); this.menu.root_('pause'); }
-  async resume() { if (this.resuming) return; this.resuming = true; const ok = await this.input.lock(true); this.resuming = false; if (this.state !== 'pause') return; this.menu.hide(); if (!ok) { this.waitClick(); return; } this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); }
+  pause() { this.state = 'pause'; this.pausedAt = performance.now(); this.menu.root.onclick = null; this.session.halt?.(); this.input.release(); if (!this.online) this.audio.pause(true); this.menu.root_('pause'); }
+  resume() { if (this.state === 'pause') this.#go(); }
   async finish() {
     if (this.training) { this.state = 'result'; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(true); this.menu.root_('trained', this.profile.finishTraining(TRAINING_CREDITS)); this.audio.music(true); return; }
     this.endKillCam(); this.state = 'result'; this.input.enabled = false; this.input.release(); const m = this.match; this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(m.state === 'won'); const M = this.mission, P = this.profile, S = this.session, stars = M ? evalStars(M, m) : 0; setTimeout(() => { if (this.state === 'result') this.audio.music(true); }, 3500);
