@@ -6,7 +6,16 @@ První instalace, na VPS zadejte postupně (místo IP_ADRESA napište adresu sv�
     sudo git clone https://github.com/Marty808s/SteelBounce.git /opt/steel-bounce
     sudo bash /opt/steel-bounce/vps/instaluj.sh IP_ADRESA
 
-Nová verze (po nahrání na GitHub):
+Doména a HTTPS (až doména v DNS míří na IP adresu VPS, záznam A pro doménu i pro www):
+
+    sudo bash /opt/steel-bounce/vps/instaluj.sh steelbounce.com
+
+Skript si vyžádá bezplatný certifikát od Let's Encrypt (spuštěním souhlasíte s jeho podmínkami) a ten se
+sám obnovuje. Adresa s www i http přesměruje na https://steelbounce.com. Hra zůstane i na staré adrese
+http://IP_ADRESA, protože postup je uložený v prohlížeči zvlášť pro každou adresu: na staré adrese si hráč
+stáhne zálohu a na nové ji nahraje.
+
+Nová verze (po nahrání na GitHub), doména i HTTPS zůstanou:
 
     sudo bash /opt/steel-bounce/vps/aktualizuj.sh
 
