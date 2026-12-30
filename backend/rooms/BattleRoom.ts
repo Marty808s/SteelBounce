@@ -9,9 +9,10 @@ import { DIFFICULTY } from "../../frontend/src/ai/AIController.js";
 import { BattleState, TankState } from "./BattleState.js";
 
 const MAX_TEAM = 4;
-/** Kolikrát za sekundu se počítá a kolikrát se posílá stav; mezi stavy si prohlížeč pohyb dopočítá */
-const LOOP_HZ = 60;
-const PATCH_HZ = 30;
+/** Kolikrát za sekundu se bitva spočítá a pošle její stav; mezi stavy si prohlížeč pohyb dopočítá */
+const LOOP_HZ = 30;
+/** Stav během bitvy posílá společný takt, ne časovač místnosti */
+const BY_HAND = 2 ** 31 - 1;
 const LOBBY_PATCH_HZ = 10;
 /** Odpočet před bitvou, když je místnost plná nebo ji zakladatel spustí (sekundy) */
 const START_WAIT = 5;
@@ -92,6 +93,32 @@ function packEvent(event: Record<string, unknown>): Record<string, unknown> {
   return packed;
 }
 
+/** Všechny bitvy jedou v jednom taktu: časovač pro každou zvlášť budil server zbytečně často, což je na sdíleném VPS drahé. */
+const running = new Set<BattleRoom>();
+let beat: ReturnType<typeof setInterval> | null = null;
+function everyBeat(): void {
+  for (const room of running) {
+    try {
+      room.beat();
+    } catch (error) {
+      console.error("Bitva spadla, místnost se zavírá:", error);
+      running.delete(room);
+      void room.disconnect();
+    }
+  }
+}
+function join(room: BattleRoom): void {
+  running.add(room);
+  beat ??= setInterval(everyBeat, Math.floor(1000 / LOOP_HZ));
+}
+function leave(room: BattleRoom): void {
+  running.delete(room);
+  if (!running.size && beat) {
+    clearInterval(beat);
+    beat = null;
+  }
+}
+
 export class BattleRoom extends Room<{ state: BattleState }> {
   maxClients = 2;
   state = new BattleState();
@@ -102,6 +129,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   /** Odeslaná měření odezvy: hráč → čas odeslání */
   pings = new Map<string, number>();
   acc = 0;
+  last = 0;
   /** Zakladatel nechce čekat na zbylé hráče */
   early = false;
   /** Rychlá hra je jen pro jednu sérii: v simulacích vyšší série vyhrála skoro vždycky. 0 = bez omezení (pozvaní) */
@@ -182,6 +210,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   }
 
   onDispose(): void {
+    leave(this);
     usedCodes.delete(this.state.code);
   }
 
@@ -298,6 +327,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.state.winnerTeam = -1;
     this.state.phase = "lobby";
     this.state.wait = this.state.invite ? 0 : FILL_WAIT;
+    leave(this);
     this.patchRate = 1000 / LOBBY_PATCH_HZ;
     this.#publish();
     this.#updateLobby();
@@ -430,8 +460,17 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.#publish();
     this.#sync();
     this.acc = 0;
-    this.patchRate = 1000 / PATCH_HZ;
-    this.setTimestep((ms) => this.#tick(ms), 1000 / LOOP_HZ);
+    this.last = performance.now();
+    this.patchRate = BY_HAND;
+    join(this);
+  }
+
+  /** Jeden takt: výpočet, události a hned za nimi stav */
+  beat(): void {
+    const now = performance.now();
+    this.#tick(now - this.last);
+    this.last = now;
+    this.broadcastPatch();
   }
 
   /** Časovač serveru není přesný (hlavně na Windows), proto se počítá podle skutečně uplynulého času. */

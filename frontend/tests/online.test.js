@@ -19,16 +19,16 @@ export function simulate({ lag, jitter, seconds = 12, drive, seed = 3, onFrame =
   const wait = () => lag / 2 + rng() * jitter;
   for (let now = 0; now < seconds; now += 0.001) {
     while (up.length && up[0].at <= now) { const u = up.shift(); cmds.set('a', u.cmd); acks.set('a', { seq: u.seq, age: 0 }); }
-    if (now >= nextLoop) { // časovač jako na Windows: jednou 8, jindy 31 ms
-      cmds.set('b', drive(now, 'b')); acc += now - lastLoop; lastLoop = now; nextLoop = now + 0.008 + rng() * 0.023;
+    if (now >= nextLoop) { // společný takt serveru, 30× za sekundu
+      cmds.set('b', drive(now, 'b')); acc += now - lastLoop; lastLoop = now; nextLoop = now + 0.031 + rng() * 0.006;
       while (acc >= TICK) { acc -= TICK; server.step(cmds, TICK); for (const k of acks.values()) k.age += TICK; }
       const list = server.drain(); if (list.length) down.push({ at: (lastDown = Math.max(lastDown, now + wait())), t: server.time, list });
     }
-    if (now >= nextPatch) { nextPatch = now + 1 / 30; down.push({ at: (lastDown = Math.max(lastDown, now + wait())), snap: { t: server.time, state: server.state, rows: rowsOf(server, acks) } }); }
+    if (now >= nextPatch) { nextPatch = nextLoop; down.push({ at: (lastDown = Math.max(lastDown, now + wait())), snap: { t: server.time, state: server.state, rows: rowsOf(server, acks) } }); }
     while (down.length && down[0].at <= now) { const d = down.shift(); if (d.snap) sync.snapshot(d.snap, now); else sync.events(d.t, d.list); }
     if (now >= nextFrame) {
       const dt = 1 / 60, cmd = drive(now, 'a'); nextFrame += dt;
-      if (now >= nextSend) { nextSend += 1 / 60; up.push({ at: (lastUp = Math.max(lastUp, now + wait())), seq: sync.sent_(cmd), cmd }); }
+      if (now >= nextSend) { nextSend += 1 / 30; up.push({ at: (lastUp = Math.max(lastUp, now + wait())), seq: sync.sent_(cmd), cmd }); }
       const events = sync.update(dt, now, cmd); onFrame({ now, client, server, sync, events });
     }
   }

@@ -11,6 +11,9 @@ import { tr } from '../i18n.js';
 import { collapseObject } from '../environment/objectDefs.js';
 import { makeCommand } from '../tank/TankSim.js';
 
+/** Změnilo se něco, co hráč hned pocítí? */
+const pressing = (a, b) => !b || a.throttle !== b.throttle || Math.abs(a.steer - b.steer) > 0.02 || a.brake !== b.brake || a.fire !== b.fire || a.shell !== b.shell;
+
 export class LocalSession {
   constructor(options) {
     this.match = new Match(options);
@@ -67,7 +70,7 @@ export class OnlineSession {
 
   sendCommand(cmd) { this.cmd = cmd; if (cmd.fire) this.once.fire = true; if (cmd.repair) this.once.repair = true; if (cmd.smoke) this.once.smoke = true; }
 
-  /** Povely odcházejí 60× za sekundu; krátké stisky mezi tím se neztratí */
+  /** Změna řízení nebo výstřel odejde hned, samotné míření stačí 30× za sekundu; krátké stisky se neztratí */
   #send(cmd) {
     const seq = this.sync.sent_(cmd);
     this.room.send('cmd', {
@@ -79,7 +82,7 @@ export class OnlineSession {
 
   update(dt) {
     this.sendT += dt; if (this.offline) this.once = {};
-    if (this.cmd && !this.offline && this.sendT >= 1 / 61) { this.sendT = Math.min(this.sendT - 1 / 61, 1 / 61); this.#send(this.cmd); }
+    if (this.cmd && !this.offline && this.sendT >= (pressing(this.cmd, this.sentCmd) || Object.keys(this.once).length ? 1 / 61 : 1 / 31)) { this.sendT = Math.min(this.sendT % (1 / 31), 1 / 61); this.sentCmd = { ...this.cmd }; this.#send(this.cmd); }
     const list = this.sync.update(dt, performance.now() / 1000, this.offline ? null : this.cmd);
     for (const e of list) this.#track(e);
     this.match.events.push(...list);
