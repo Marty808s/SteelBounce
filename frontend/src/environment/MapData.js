@@ -69,6 +69,21 @@ export function buildMapData(def) {
         H[j * n + i] = lerp(h0, H[j * n + i], smoothstep(p, R, d));
       }
   }
+  // malé dřevěné kůlny u stavení: mimo cesty, vodu, svahy a místa startu
+  {
+    const starts = [...def.spawns.player, ...def.spawns.enemy], home = objects.filter((o) => ['house', 'farmhouse', 'barn', 'adobe', 'adobeTall', 'depot', 'sawmill'].includes(o.type)), size = (o) => Math.hypot(OBJECTS[o.type].w, OBJECTS[o.type].d) / 2, base = def.base || {}; let left = 9;
+    home.forEach((o, i) => {
+      if (left <= 0) return; const far = size(o) + 5.5;
+      for (let k = 0; k < 6; k++) {
+        const a = o.rot + (i % 2 ? 1 : -1) * (0.75 + k * 1.05), x = o.x + Math.sin(a) * far, z = o.z + Math.cos(a) * far, gi = Math.round((x + field.half) / field.step), gj = Math.round((z + field.half) / field.step), h = field.heightAt(x, z);
+        if (Math.max(Math.abs(x), Math.abs(z)) > field.half * 0.8 || rd.dist[gj * n + gi] < 4.5 || (field.water != null && h < field.water + 1) || field.iceAt?.(x, z)) continue;
+        if ([[3, 3], [-3, 3], [3, -3], [-3, -3]].some(([p, q]) => Math.abs(field.heightAt(x + p, z + q) - h) > 0.45)) continue;
+        if (starts.some((s) => Math.hypot(s[0] - x, s[1] - z) < 20) || Math.hypot((base.x ?? 1e9) - x, (base.z ?? 1e9) - z) < (base.r || 0) + 5) continue;
+        if (objects.some((q) => Math.hypot(q.x - x, q.z - z) < size(q) + 4)) continue;
+        objects.push({ type: 'shed', x, z, rot: o.rot + 1.57 * (k % 2) + 0.12, index: objects.length }); left--; break;
+      }
+    });
+  }
   const collision = new CollisionWorld(field);
   for (const o of objects) { o.y = field.heightAt(o.x, o.z); addColliders(collision, o, o.y); }
 
@@ -134,7 +149,7 @@ export function buildMapData(def) {
     const scale = rng.range(0.75, 1.25);
     const t = { x, z, y: field.heightAt(x, z) - 0.15, kind, scale, rot: rng() * 6.28, index: trees.length };
     trees.push(t); put(x, z);
-    collision.add({ kind: 'circle', x, z, r: 0.42 * scale, y0: t.y - 1, y1: t.y + 9 * scale, breakable: 1.6, tree: true, ref: t.index });
+    collision.add({ kind: 'circle', x, z, r: 0.42 * scale, y0: t.y - 1, y1: t.y + 9 * scale, breakable: 1.6, soft: true, tree: true, ref: t.index });
   };
   for (const f of def.forests || []) {
     const count = Math.round(f.r * f.r * 3.14 * f.density);

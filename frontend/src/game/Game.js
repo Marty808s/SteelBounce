@@ -225,11 +225,13 @@ export class Game {
   }
   /** Kam skutečně míří hlaveň: balistická dráha + odhad průstřelu */
   traceGun(p) {
-    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12; g.chance = null; g.under = null;
-    for (let i = 0; i < (p.config.gun.arc ? 110 : 22); i++) {
+    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.config.gun.arc; let sky = null, hitAny = false; g.chance = null; g.under = null;
+    for (let i = 0; i < (arc ? 110 : 22); i++) {
       v.y -= p.shellGravity * dt * (i ? 1 : 0.5); const l = v.length() * dt; d.copy(v).normalize(); const h = m.world.collision.raycast(o, d, l, { trees: 'ignore', thin: 'ignore', step: 2 }); let t = h.type ? h.t : Infinity, hit = null; for (const k of m.tanks) { if (k === p || k.pos.distanceToSquared(o) > (l + 9) ** 2) continue; const q = k.intersect(o, d, Math.min(l, t)); if (q && q.t < t) { t = q.t; hit = { k, q }; } }
-      if (t < Infinity) { o.addScaledVector(d, t); if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; } o.addScaledVector(d, l);
-    } g.point.copy(o); g.dist = start.distanceTo(o);
+      if (t < Infinity) { hitAny = true; o.addScaledVector(d, t); if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; }
+      const far = start.distanceTo(o); if (!sky && far + l >= 400) sky = o.clone().addScaledVector(d, 400 - far); // proti obloze se kruh kreslí ve 400 m, stejně jako míří dělo
+      o.addScaledVector(d, l);
+    } if (!hitAny && !arc && sky) o.copy(sky); g.point.copy(o); g.dist = start.distanceTo(o);
   }
   events() {
     const m = this.match, me = m.playerId, fx = this.fx, au = this.audio, list = m.drain();
@@ -249,7 +251,7 @@ export class Game {
       else if (e.type === 'impact') { if (e.shooter === me && e.target && e.result !== 'wreck' && this.settings.xray && !this.training) { const t = m.byId.get(e.target); if (t.team !== m.player.team) { e.dead = !t.alive || list.some((q) => q.type === 'destroyed' && q.id === e.target); this.xray ||= new HitXray(this.renderer); this.xray.show(e, t); this.xrayBox = this.hud.xray(e, t); e.shown = true; } } fx.impact(e); au.impact(e, e.target === me, e.shooter === me); this.hud.onImpact(e); if (e.target) this.views.get(e.target).mark(e); if (e.target) this.views.get(e.target).hit(e.result === 'pen' ? 1.1 : 0.7); if (e.target === me) this.rig.shake = 1; }
       else if (e.type === 'destroyed' && e.drown) { const t = m.byId.get(e.id); this.views.get(e.id).destroy(true); fx.bubbles(t.pos.x, t.pos.z, 26); au.gulp(t.pos); this.hud.onDestroyed(e); if (e.id === me && this.rig.sniper) this.rig.toggleSniper(); }
       else if (e.type === 'destroyed') { const t = m.byId.get(e.id); this.views.get(e.id).destroy(); fx.explode(t.pos.x, t.pos.y, t.pos.z); if (t.boss) for (const [x, z] of [[4, 2], [-3, 3], [1, -4]]) fx.explode(t.pos.x + x, t.pos.y + 1, t.pos.z + z); au.explosion(t.pos); this.hud.onDestroyed(e); this.rig.shake = Math.max(this.rig.shake, clamp(1.2 - t.pos.distanceTo(this.camera.position) / 60, 0, 1)); if (e.id === me && this.rig.sniper) this.rig.toggleSniper(); }
-      else if (e.type === 'break') { if (e.what === 'tree') { this.mapView.vegetation.fell(e.ref, e.dx, e.dz); fx.broken('tree', e); au.crash(e, true); } else { const t = this.mapView.buildings.remove(e.ref, e.part, e.stub, e.dx, e.dz); if (t) { fx.broken(t, e); au.crash(e, false); } } }
+      else if (e.type === 'break') { if (e.what === 'tree') { this.mapView.vegetation.fell(e.ref, e.dx, e.dz); fx.broken('tree', e); au.crash(e, true); } else { const t = this.mapView.buildings.remove(e.ref, e.part, e.stub, e.dx, e.dz); if (t) { fx.broken(t, e); au.crash(e, false); const near = Math.hypot(e.x - m.player.pos.x, e.z - m.player.pos.z), k = { shed: 0.6, ruin: 0.55, barricade: 0.55, stonewall: 0.4, logs: 0.4, sandbags: 0.35, tower: 0.5 }[t] ?? 0.18; if (near < 14) this.rig.shake = Math.max(this.rig.shake, k * (1 - near / 20)); } } }
       else if (e.type === 'collapse') { this.mapView.buildings.collapse(e.ref); fx.collapse(e.pos); au.collapse(e.pos); this.rig.shake = Math.max(this.rig.shake, clamp(1 - Math.hypot(e.pos.x - this.camera.position.x, e.pos.z - this.camera.position.z) / 70, 0, 0.8)); }
       else if (e.type === 'burst') { fx.flash(e.pos.x, e.pos.y, e.pos.z, 2.4, 0.09, 50); fx.fireball(e.pos.x, e.pos.y, e.pos.z, 7, 0.9); fx.smoke(e.pos.x, e.pos.y, e.pos.z, 8, { tone: 0.2, s1: 3.4, life: 1.6 }); au.burst(e.pos); }
       else if (e.type === 'module') { this.hud.onModule(e); if (e.on && e.id === me) au.broken(); }

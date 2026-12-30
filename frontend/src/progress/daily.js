@@ -3,28 +3,28 @@
 const S = (k) => (b) => b.stats[k] || 0;
 const POOL = [
   [ // snadné
-    { id: 'd-games', text: 'Odehrajte 3 bitvy', goal: 3, credits: 1500, get: () => 1 },
-    { id: 'd-alive', text: 'Přežijte 2 bitvy do konce', goal: 2, credits: 1500, get: (b) => (b.hp > 0 ? 1 : 0) },
-    { id: 'd-trees', text: 'Poražte 15 stromů', goal: 15, credits: 1500, get: S('trees') },
-    { id: 'd-houses', text: 'Zbořte 2 budovy', goal: 2, credits: 1500, get: S('houses') },
-    { id: 'd-pens', text: 'Prorazte pancíř 12×', goal: 12, credits: 1500, get: S('pens') },
+    { id: 'd-games', text: 'Odehrajte 3 bitvy', goal: 3, credits: 750, get: () => 1 },
+    { id: 'd-alive', text: 'Přežijte 2 bitvy do konce', goal: 2, credits: 750, get: (b) => (b.hp > 0 ? 1 : 0) },
+    { id: 'd-trees', text: 'Poražte 15 stromů', goal: 15, credits: 750, get: S('trees') },
+    { id: 'd-houses', text: 'Rozbijte 8 překážek', goal: 8, credits: 750, get: S('houses') },
+    { id: 'd-pens', text: 'Prorazte pancíř 12×', goal: 12, credits: 750, get: S('pens') },
   ],
   [ // bojové
-    { id: 'd-kills', text: 'Zničte 5 tanků', goal: 5, credits: 2500, get: S('kills') },
-    { id: 'd-damage', text: 'Způsobte 4 000 bodů poškození', goal: 4000, credits: 2500, get: S('damage') },
-    { id: 'd-wins', text: 'Vyhrajte 2 bitvy', goal: 2, credits: 2500, get: (b) => (b.state === 'won' ? 1 : 0) },
-    { id: 'd-bounce', text: 'Odrazte pancířem 8 střel', goal: 8, credits: 2500, get: S('bounced') },
-    { id: 'd-modules', text: 'Vyřaďte 5 částí nepřátelských tanků', goal: 5, credits: 2500, get: S('modules') },
+    { id: 'd-kills', text: 'Zničte 5 tanků', goal: 5, credits: 1250, get: S('kills') },
+    { id: 'd-damage', text: 'Způsobte 4 000 bodů poškození', goal: 4000, credits: 1250, get: S('damage') },
+    { id: 'd-wins', text: 'Vyhrajte 2 bitvy', goal: 2, credits: 1250, get: (b) => (b.state === 'won' ? 1 : 0) },
+    { id: 'd-bounce', text: 'Odrazte pancířem 8 střel', goal: 8, credits: 1250, get: S('bounced') },
+    { id: 'd-modules', text: 'Vyřaďte 5 částí nepřátelských tanků', goal: 5, credits: 1250, get: S('modules') },
   ],
   [ // těžší
-    { id: 'd-far', text: 'Prorazte pancíř 5× na víc než 150 metrů', goal: 5, credits: 3500, get: S('far') },
-    { id: 'd-three', text: 'Zničte 3 tanky v jedné bitvě', goal: 3, single: true, credits: 3500, get: S('kills') },
-    { id: 'd-fresh', text: 'Vyhrajte s víc než polovinou životů', goal: 1, credits: 3500, get: (b) => (b.state === 'won' && b.hp > 0.5 ? 1 : 0) },
-    { id: 'd-big', text: 'Způsobte 2 500 bodů poškození v jedné bitvě', goal: 2500, single: true, credits: 3500, get: S('damage') },
+    { id: 'd-far', text: 'Prorazte pancíř 5× na víc než 150 metrů', goal: 5, credits: 1750, get: S('far') },
+    { id: 'd-three', text: 'Zničte 3 tanky v jedné bitvě', goal: 3, single: true, credits: 1750, get: S('kills') },
+    { id: 'd-fresh', text: 'Vyhrajte s víc než polovinou životů', goal: 1, credits: 1750, get: (b) => (b.state === 'won' && b.hp > 0.5 ? 1 : 0) },
+    { id: 'd-big', text: 'Způsobte 2 500 bodů poškození v jedné bitvě', goal: 2500, single: true, credits: 1750, get: S('damage') },
   ],
 ];
 /** Odměna navíc, když hráč stihne všechny tři */
-export const DAILY_ALL = 5000;
+export const DAILY_ALL = 2500;
 const byId = Object.fromEntries(POOL.flat().map((q) => [q.id, q]));
 export const DAILY = Object.values(byId), getDaily = (id) => byId[id];
 

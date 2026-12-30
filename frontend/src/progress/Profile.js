@@ -145,7 +145,7 @@ export class Profile {
   /** Připíše odměnu za bitvu a vrátí její rozpis. */
   reward(id, { stats, state, difficulty, reason = null, hp = 0 }) {
     const k = (state === 'won' ? 1.5 : 1) * (DIFF_BONUS[difficulty] ?? 1), before = this.level(id);
-    const xp = Math.round((60 + stats.damage * 0.25 + stats.kills * 110 + (stats.capture || 0) * 2) * k), credits = Math.round((250 + stats.damage * 1.6 + stats.kills * 320 + (stats.capture || 0) * 7) * k * (getTank(id).creditBonus || 1) * (getTank(id).type === 'spg' ? 1.6 : 1) / 10) * 10;
+    const xp = Math.round((60 + stats.damage * 0.25 + stats.kills * 110 + (stats.capture || 0) * 2) * k), credits = Math.round((125 + stats.damage * 0.8 + stats.kills * 160 + (stats.capture || 0) * 3.5) * k * (getTank(id).creditBonus || 1) * (getTank(id).type === 'spg' ? 1.6 : 1) / 10) * 10;
     const battle = { stats, state, reason, hp, tank: id }, missions = countMissions(this.data.missions, battle), medals = earnedMedals(battle), day = countDaily(this.daily(), battle);
     for (const m of medals) this.data.medals[m.id] = this.medal(m.id) + 1;
     const bonus = missions.reduce((a, m) => a + m.credits, 0) + medals.length * MEDAL_CREDITS + day.done.reduce((a, m) => a + m.credits, 0) + (day.all ? DAILY_ALL : 0);

@@ -2,6 +2,7 @@
 // nemá tedy žádné zvláštní schopnosti – jen jinou reakční dobu a chybu míření.
 
 import { sees, foliage } from '../game/spotting.js';
+import { smoked } from '../game/smoke.js';
 import { Vector3 } from 'three';
 import { clamp, wrapAngle } from '../utils/math.js';
 import { makeCommand } from '../tank/TankSim.js';
@@ -11,6 +12,8 @@ export const DIFFICULTY = {
   veteran: { id: 'veteran', name: 'Veterán', desc: 'Kryje se a míří na boky.', reaction: 1.1, error: 0.06, settle: 0.3, view: 190, damage: 0.85, cover: 0.65, tiers: 1, capture: 0.85 },
   elite: { id: 'elite', name: 'Elita', desc: 'Rychlá a přesná posádka, plné poškození.', reaction: 0.5, error: 0.008, settle: 0.8, view: 240, damage: 1, cover: 0.95, tiers: 1, capture: 1 },
 };
+
+const BLIND = 9; // jak dlouho po ztrátě v kouři ještě střílí naslepo (s)
 
 /** Povahy posádek. range = násobek obvyklé vzdálenosti střelby, cover = ochota se krýt */
 export const ROLES = {
@@ -186,7 +189,10 @@ export class AIController {
       if (!this.goal && this.repath <= 0 && Math.hypot(b.x - t.pos.x, b.z - t.pos.z) > b.r * 0.6) this.#go(b.x + Math.sin(a) * b.r * 0.35, b.z + Math.cos(a) * b.r * 0.35);
     } else if (this.state === 'hunt' && !this.goal) {
       if (Math.hypot(this.memory.x - t.pos.x, this.memory.z - t.pos.z) < 14) this.memory = null;
-      else this.#go(this.memory.x, this.memory.z);
+      else if (this.role !== 'boss' && this.#fogged()) { // kouř objede ze strany, místo aby do něj vjel
+        const a = Math.atan2(t.pos.x - this.memory.x, t.pos.z - this.memory.z) + this.side * 1.25, r = Math.min(34, Math.hypot(t.pos.x - this.memory.x, t.pos.z - this.memory.z)); this.#go(this.memory.x + Math.sin(a) * r, this.memory.z + Math.cos(a) * r);
+        if (!this.goal) this.#go(this.memory.x, this.memory.z);
+      } else this.#go(this.memory.x, this.memory.z);
     } else if (this.state === 'patrol' && this.role === 'guard' && this.post) {
       const p = this.post; if (!this.goal && this.repath <= 0 && (Math.hypot(p.x - t.pos.x, p.z - t.pos.z) > p.r || this.rng() < 0.03)) { const a = this.rng() * 6.283, r = p.r * 0.7 * Math.sqrt(this.rng()); this.#go(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r); }
     } else if (this.state === 'patrol' && this.role === 'flank' && !this.gunner && !this.goal && (this.wing ||= this.#findWing()).length) {
@@ -293,10 +299,25 @@ export class AIController {
   }
 
   // ---------- míření ----------
+  #fogged() { const M = this.memory, t = this.tank, m = this.match; return !!M && smoked(m.clouds, m.time, t.gunPivot(_o), { x: M.x, y: m.world.field.heightAt(M.x, M.z) + 1.3, z: M.z }); }
+  /** Cíl zmizel v kouři: pár vteřin pálí naslepo tam, kde ho viděl naposledy. Neví, jestli mezitím odjel. */
+  #blind() {
+    const M = this.memory, t = this.tank, m = this.match; if (!M || this.gunner || this.role === 'convoy' || this.hush || m.time - M.time > BLIND) return false;
+    if (!this.#fogged()) return false; const y = m.world.field.heightAt(M.x, M.z) + 1.3, o = t.gunPivot(_o);
+    if (this.state === 'hunt' && m.time - M.time < 3.5 + this.diff.reaction) { // nejdřív zastaví a vystřelí, objíždět začne potom
+      this.cmd.throttle = 0; const turn = wrapAngle(Math.atan2(M.x - t.pos.x, M.z - t.pos.z) - t.yaw); this.cmd.steer = this.fixed && Math.abs(turn) > 0.03 ? clamp(turn * 1.5, -1, 1) : 0; this.path = []; this.goal = null;
+    }
+    if (!this.guess || this.guess.from !== M.time || this.guess.shots !== t.stats.shots) { const k = 1.5 + 3.5 * (1 - this.diff.cover); this.guess = { from: M.time, shots: t.stats.shots, x: M.x + this.rng.gauss() * k, z: M.z + this.rng.gauss() * k, y, at: m.time + this.diff.reaction + this.rng() * 1.5 }; }
+    const G = this.guess, d = Math.hypot(G.x - o.x, G.z - o.z); this.cmd.aim = { x: G.x, y: G.y, z: G.z };
+    if (m.time < G.at || d < 8 || !t.canFire() || t.aimError > 0.02) return true;
+    t.gunDirection(_d); if (m.world.collision.raycast(o, _d, Math.max(1, d - 7), { trees: 'ignore', step: 2 }).type) return true;
+    if (!m.tanks.some((f) => f !== t && f.team === t.team && f.alive && f.intersect(o, _d, d + 15))) this.cmd.fire = true;
+    return true;
+  }
   #aim(dt) {
     const t = this.tank, c = this.cmd;
     if (!this.target || !this.target.alive) {
-      this.seenFor = 0;
+      this.seenFor = 0; if (this.#blind()) return;
       if (this.memory) c.aim = { x: this.memory.x, y: this.match.world.field.heightAt(this.memory.x, this.memory.z) + 1.5, z: this.memory.z };
       else c.aim = { x: t.pos.x + Math.sin(t.yaw) * 60, y: t.pos.y + 2, z: t.pos.z + Math.cos(t.yaw) * 60 };
       return;
@@ -320,8 +341,8 @@ export class AIController {
     const o = t.gunPivot(_o); t.gunDirection(_d);
     const hit = this.match.world.collision.raycast(o, _d, Math.max(1, d - 7), { trees: 'ignore', step: 2 });
     if (hit.type) {
-      // Obr překážku rozstřílí, a když mu vadí kopec, popojede
-      if (this.role === 'boss') { this.shut = (this.shut || 0) + dt; if (hit.type === 'object' && this.shut > 1.2 && hit.t > 6) { this.shut = 0; c.fire = true; } }
+      // Obr překážku rozstřílí, a když mu vadí kopec nebo dům, popojede
+      if (this.role === 'boss') { this.shut = (this.shut || 0) + dt; if (hit.collider?.breakable && this.shut > 1.2 && hit.t > 6) { this.shut = 0; c.fire = true; } }
       return;
     }
     this.shut = 0;

@@ -92,6 +92,8 @@ export class AudioSystem {
   collapse(pos) { this.#play('collapse', { pos, ref: 50, g: 1 }); }
   crash(pos, tree) {
     const k = pos.kind, o = { pos, ref: 22, g: 0.85, vary: 0.08 };
+    if (k === 'shed') { this.#play('wood', { ...o, g: 1, rate: 0.8 }); this.#play('collapse', { pos, ref: 30, g: 0.35, rate: 1.35 }); return; }
+    if (k === 'ruin') this.#play('collapse', { pos, ref: 26, g: 0.25, rate: 1.5 });
     if (tree) this.#play('tree', { ...o, vary: 0.05 }); else if (SOFT.includes(k)) this.#play('dirt', { ...o, g: 0.4, rate: 0.85 }); else if (STONE.includes(k)) this.#play('wall', o);
     else { this.#play(METAL.includes(k) ? 'metal' : 'wood', o); if (k === 'lamp' || k === 'tram') this.#play('glass', { ...o, t: k === 'lamp' ? 0.35 : 0.05, g: 0.5 }); }
   }

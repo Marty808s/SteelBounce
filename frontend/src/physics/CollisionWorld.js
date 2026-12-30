@@ -83,6 +83,11 @@ export class CollisionWorld {
 
   /** Průsečík paprsku s jednou překážkou. Vrací t nebo Infinity, normálu zapíše do n. */
   static rayCollider(c, o, d, max, n) {
+    if (c.shape) { // složený tvar: bere se nejbližší část
+      let best = Infinity; const m = { x: 0, y: 0, z: 0 };
+      for (const q of c.shape) { const t = CollisionWorld.rayCollider(q, o, d, Math.min(max, best), m); if (t < best) { best = t; n.x = m.x; n.y = m.y; n.z = m.z; } }
+      return best;
+    }
     if (c.kind === 'circle') {
       const ox = o.x - c.x, oz = o.z - c.z;
       const a = d.x * d.x + d.z * d.z;

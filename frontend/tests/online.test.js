@@ -37,7 +37,7 @@ export function simulate({ lag, jitter, seconds = 12, drive, seed = 3, onFrame =
 
 for (const [name, lag, jitter] of [['stejný počítač', 0.002, 0.002], ['internet', 0.06, 0.03], ['špatná síť', 0.16, 0.08]]) {
   test(`online: jízda je plynulá (${name})`, () => {
-    const seen = { a: [], b: [] }, drive = () => Object.assign(makeCommand(), { throttle: 1, steer: 0.25 });
+    const seen = { a: [], b: [] }, drive = () => Object.assign(makeCommand(), { throttle: 1, steer: -0.3 }); // trasa bez překážek
     let was = null; const r = simulate({ lag, jitter, drive, onFrame: ({ now, client, sync }) => {
       const at = client.tanks.map((t) => t.prev.pos.clone().lerp(t.pos, sync.alpha));
       if (was && now > 4) client.tanks.forEach((t, i) => seen[t.id].push([Math.hypot(at[i].x - was[i].x, at[i].z - was[i].z) * 60, Math.abs(t.speed)]));
@@ -69,4 +69,11 @@ for (const [name, lag, jitter] of [['internet', 0.06, 0.03], ['špatná síť', 
   } });
   const [a, b] = r.server.tanks, [ca, cb] = r.client.tanks; assert.ok(hits > 0, 'náraz se ohlásí'); assert.ok(b.hp < b.maxHp && a.hp < a.maxHp && a.hp > b.hp, `${a.hp} ${b.hp}`);
   assert.equal(ca.hp, a.hp); assert.equal(cb.hp, b.hp); assert.ok(worst < 19, `skok ${worst.toFixed(1)} m/s`); assert.ok(ca.pos.distanceTo(a.pos) < 0.15 && cb.pos.distanceTo(b.pos) < 0.15, `rozdíl ${ca.pos.distanceTo(a.pos).toFixed(2)} ${cb.pos.distanceTo(b.pos).toFixed(2)}`);
+});
+
+test('online: škrtnutí o překážku neskončí skokem', () => {
+  for (const [steer, lag, jitter, seed] of [[0.05, 0.06, 0.03, 3], [0.05, 0.06, 0.03, 4], [0.13, 0.16, 0.08, 3], [0.13, 0.16, 0.08, 5]]) {
+    let was = null, most = 0; simulate({ lag, jitter, seed, seconds: 8, drive: () => Object.assign(makeCommand(), { throttle: 1, steer }), onFrame: ({ client, sync }) => { const t = client.player, at = t.prev.pos.clone().lerp(t.pos, sync.alpha); if (was) most = Math.max(most, at.distanceTo(was)); was = at; } });
+    assert.ok(most < 0.6, `posun za snímek ${most.toFixed(2)} m (zatáčení ${steer}, odezva ${lag})`);
+  }
 });

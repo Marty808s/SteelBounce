@@ -9,6 +9,10 @@ import { wheelGeometry, linkGeometry, richLink, trackPath, trackLift } from './r
 import { camoTile, canvasTexture } from '../utils/textures.js';
 import { damp, lerpAngle, lerp, clamp } from '../utils/math.js';
 
+// Reflektor dosvítí 120 m; aby nepřepálil věci těsně před tankem, zblízka (pod zhruba 11 m) už nesílí
+const FALL = 'max( pow( lightDistance, decayExponent ), 0.01 )', LAMP = 120;
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(FALL, `max( pow( lightDistance, decayExponent ), cutoffDistance > ${LAMP - 1}.0 ? 45.0 : 0.01 )`);
+
 const cache = new Map();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _x = new THREE.Vector3(1, 0, 0);
 
@@ -204,7 +208,7 @@ export class TankView {
     const d = this.config.dims, glow = new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffe9b8', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 }); this.glow = glow;
     for (const s of [-1, 1]) { const q = new THREE.Sprite(glow); q.scale.setScalar(0.9); q.position.set(s * d.width * 0.32, d.height * 0.42, d.length * 0.49); this.body.add(q); }
     if (!real) return;
-    const l = this.lamp = new THREE.SpotLight('#ffe6b4', 900, 120, 0.42, 0.6, 1.6); l.position.set(0, d.height * 0.75, d.length * 0.4); l.target.position.set(0, -1.2, 40); this.body.add(l, l.target);
+    const l = this.lamp = new THREE.SpotLight('#ffe6b4', 900, LAMP, 0.42, 0.6, 1.6); l.position.set(0, d.height * 0.75, d.length * 0.4); l.target.position.set(0, -1.2, 40); this.body.add(l, l.target);
   }
   /** Stopa po zásahu přesně tam, kde střela potkala povrch modelu: průstřel, škrábanec, nebo opálení. */
   mark(e) {

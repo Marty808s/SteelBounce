@@ -65,14 +65,14 @@ test('každý tank: úplná konfigurace a vlastní model', async () => {
   for (const nat of ['cs', 'de', 'su', 'us', 'gb']) assert.equal(new Set(TANKS.filter((t) => t.nation === nat).map((t) => t.type)).size, 5, `${nat} nemá všech pět druhů`);
 });
 
-test('ničení: proražení podle hmotnosti, zřícení domu, nezničitelné objekty', () => {
+test('ničení: proražení podle hmotnosti, celé domy a pevné věci stojí', () => {
   const m = new Match({ map: maps.udoli(), enemies: 1, seed: 4 }), C = m.world.collision, F = m.world.field, find = (t) => C.colliders.find((c) => c.type === t && c.active); m.bots.length = 0;
   const ram = (id, type, speed) => { const c = find(type), t = new TankSim('x', getTank(id)); const nx = Math.sin(c.rot || 0), nz = Math.cos(c.rot || 0); t.spawn(c.x - nx * (c.hd + t.config.dims.length / 2 + 1), c.z - nz * (c.hd + t.config.dims.length / 2 + 1), Math.atan2(nx, nz), m.world); t.speed = speed; let hit = null; for (let i = 0; i < Math.ceil(1.5 / TICK) && !hit; i++) { t.speed = speed; t.step(TICK, { ...makeCommand(), throttle: 1 }, m.world, (k) => { if (k === c || k.type === type) hit = k; }); } if (hit) hit.active = false; return !!hit; };
-  assert.equal(ram('vosa', 'stonewall', 4), false, 'lehký pomalu neprorazí'); assert.equal(ram('hradba', 'stonewall', 3.2), true, 'těžký prorazí krokem');
-  assert.equal(ram('boure', 'sandbags', 8), true); assert.equal(ram('hradba', 'house', 8), false); assert.equal(ram('boure', 'barn', 9), false); assert.equal(ram('hradba', 'barn', 7), true);
-  // dům se po střelbě zřítí, kostel vydrží
+  assert.equal(ram('vosa', 'stonewall', 3), true, 'zídku rozdrtí i lehký'); assert.equal(ram('vosa', 'ruin', 4), false, 'lehký se do zdi rozbitého domu musí opřít'); assert.equal(ram('vosa', 'ruin', 6.5), true, 'nebo rozjet'); assert.equal(ram('hradba', 'ruin', 3), true); assert.equal(ram('hradba', 'stonewall', 3.2), true, 'těžký prorazí krokem');
+  assert.equal(ram('boure', 'sandbags', 8), true); assert.equal(ram('hradba', 'house', 8), false); assert.equal(ram('boure', 'barn', 9), false); assert.equal(ram('hradba', 'barn', 7), false, 'celou stodolu neprojede nikdo'); assert.equal(ram('vosa', 'shed', 5.5), true, 'kůlnu s rozjezdem i lehký'); assert.equal(ram('hradba', 'shed', 2), true);
+  // dům ani kostel střelbou nespadne
   const shoot = (c, n) => { const p = m.player; for (let i = 0; i < n; i++) { const y = F.heightAt(c.x, c.z) + 2.5, R = c.bound + 14; m.projectiles.push({ id: 1e6 + i, owner: p.id, team: 0, pos: new Vector3(c.x + R, y, c.z), vel: new Vector3(-800, 0, 0), life: 1 }); for (let k = 0; k < 5; k++) m.step(); } };
-  m.player.config.gun.damage = 300; const h = find('house'), o = m.map.objects[h.ref]; shoot(h, 2); assert.ok(!o.collapsed); shoot(h, 3); assert.ok(o.collapsed, 'dům se zřítil'); assert.equal(h.active, false); assert.equal(C.colliders.filter((c) => c.stub && c.ref === h.ref).length, 5); assert.ok(m.drain().some((e) => e.type === 'collapse'));
+  m.player.config.gun.damage = 300; const h = find('house'), o = m.map.objects[h.ref]; shoot(h, 2); assert.ok(!o.collapsed); shoot(h, 12); assert.ok(h.active && !o.collapsed, 'celý dům stojí'); assert.ok(!m.drain().some((e) => e.type === 'collapse'));
   const k = find('church'); shoot(k, 12); assert.ok(k.active && !m.map.objects[k.ref].collapsed, 'kostel stojí');
 });
 

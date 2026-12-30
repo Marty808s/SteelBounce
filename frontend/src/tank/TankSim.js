@@ -3,7 +3,7 @@
 import { SMOKES } from '../game/smoke.js';
 import { Vector3, Quaternion, Matrix4 } from 'three';
 import { clamp, damp, approach, wrapAngle } from '../utils/math.js';
-import { OBJECTS } from '../environment/objectDefs.js';
+import { OBJECTS, HOUSES_FALL } from '../environment/objectDefs.js';
 import { CollisionWorld, raySlab } from '../physics/CollisionWorld.js';
 
 export const GRAVITY = 9.8;
@@ -38,7 +38,7 @@ export class TankSim {
     this.pos = new Vector3();
     this.quat = new Quaternion();
     this.vel = new Vector3();
-    this.push = { x: 0, z: 0 }; // pohyb mimo směr pásů: odhození, zpětný ráz, smyk
+    this.push = { x: 0, z: 0 }; this.slide = { x: 0, z: 0 }; // pohyb mimo směr pásů: odhození, zpětný ráz, smyk
     this.drown = 0; // jak dlouho je motor pod vodou
     this.airTop = null; this.fell = 0; this.bump = 0;
     this.yaw = 0; this.speed = 0; this.yawRate = 0; this.vy = 0;
@@ -141,10 +141,12 @@ export class TankSim {
     if (!this.grounded) rate *= 0.1;
     this.speed = approach(this.speed, target, rate * dt);
     // příliš prudký svah tank nevyjede
-    if (grade * Math.sign(this.speed) > 0.72) this.speed = approach(this.speed, 0, 22 * dt);
+    if (grade * Math.sign(this.speed) > 0.72) this.speed = approach(this.speed, 0, 12 * dt);
 
-    const turn = stuck ? 0 : steer * s.turnRate * (1 - 0.35 * Math.abs(this.speed) / s.speed) * (depth > 0.2 ? 0.75 : 1);
-    this.yawRate = damp(this.yawRate, this.grounded ? turn : this.yawRate, ice ? 2 : 7, dt);
+    // na místě se hbité tanky točí pomaleji než za jízdy a korba má setrvačnost: těžký tank se roztáčí i zastavuje déle
+    const roll = Math.min(1, Math.abs(this.speed) / (s.speed * 0.35)), spot = s.turnRate > 0.7 ? 0.7 + (s.turnRate - 0.7) * 0.45 : s.turnRate, full = spot + (s.turnRate - spot) * roll;
+    const turn = stuck ? 0 : steer * full * (1 - 0.35 * Math.abs(this.speed) / s.speed) * (depth > 0.2 ? 0.75 : 1);
+    this.yawRate = damp(this.yawRate, this.grounded ? turn : this.yawRate, ice ? 2 : (2.2 + 2.2 * s.turnRate) * (steer ? 1 : 1.4), dt);
     const y0 = this.yaw; this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
     // na ledě setrvačnost táhne tank původním směrem, i když je korba už otočená
     if (ice && this.grounded) { this.push.x += this.speed * (Math.sin(y0) - Math.sin(this.yaw)) * 0.55; this.push.z += this.speed * (Math.cos(y0) - Math.cos(this.yaw)) * 0.55; }
@@ -153,22 +155,23 @@ export class TankSim {
     const ox = this.pos.x, oz = this.pos.z;
     let nx = ox + Math.sin(this.yaw) * this.speed * dt + this.push.x * dt;
     let nz = oz + Math.cos(this.yaw) * this.speed * dt + this.push.z * dt;
-    // sjíždění z velmi prudkých stěn
-    const n = field.normalAt(ox, oz);
-    if (n.y < 0.76) { nx += n.x * 5 * dt; nz += n.z * 5 * dt; }
+    // na prudké stěně pásy neudrží: tank se pomalu rozjede dolů, tím víc, čím je svah strmější, a dole zase plynule zastaví
+    const n = field.normalAt(ox, oz), tilt = Math.hypot(n.x, n.z), S = this.slide, slip = this.grounded ? clamp((tilt - 0.6) / 0.25, 0, 1) * 6.5 / (tilt || 1) : 0, hold = this.grounded ? (slip ? 1.6 : 3.5) : 0.3;
+    S.x = damp(S.x, n.x * slip, hold, dt); S.z = damp(S.z, n.z * slip, hold, dt);
+    nx += S.x * dt; nz += S.z * dt;
 
     const lim = field.playHalf;
     nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim);
 
     const wantX = nx - ox, wantZ = nz - oz;
     this.pos.x = nx; this.pos.z = nz;
-    this.#collideStatic(world, onBreak);
+    this.pushing = throttle !== 0 && !cmd.brake; this.#collideStatic(world, onBreak, dt);
     const want = Math.hypot(wantX, wantZ);
     this.blocked = false; this.bump = 0;
     if (want > 1e-4) {
       const got = ((this.pos.x - ox) * wantX + (this.pos.z - oz) * wantZ) / want;
       if (got < want * 0.6) {
-        this.bump = Math.abs(this.speed); this.push.x *= 0.4; this.push.z *= 0.4;
+        this.bump = Math.abs(this.speed); this.push.x *= 0.4; this.push.z *= 0.4; S.x *= 0.4; S.z *= 0.4;
         this.speed *= clamp(got / want, 0, 1) * 0.5 + 0.4;
         this.blocked = true;
       }
@@ -192,7 +195,8 @@ export class TankSim {
     return this._cs;
   }
 
-  #collideStatic(world, onBreak) {
+  #collideStatic(world, onBreak, dt) {
+    if (this.lean) this.lean.age += dt;
     for (let it = 0; it < 2; it++) {
       let moved = false;
       for (const k of this.circles()) {
@@ -202,13 +206,20 @@ export class TankSim {
           if (!p) return;
           // čím těžší tank, tím menší rychlost k proražení stačí
           const mass = this.config.stats.mass, v = Math.abs(this.speed);
-          if (c.breakable && v > c.breakable * clamp(30 / mass, 0.42, c.breakable > 2 ? 1.8 : 1.15)) {
-            c.active = false;
-            this.speed *= 1 - clamp(c.breakable * 1.7 / mass, 0.04, 0.45);
+          const need = c.breakable * clamp(30 / mass, 0.42, c.breakable > 2 ? 1.8 : 1.15) * (c.tough ? 0.5 : c.soft ? 0.25 : 1); let through = c.breakable && v > need;
+          // bez rozjezdu ji tank protlačí: opře se do ní a po chvíli povolí, těžkému tanku dřív
+          if (!through && this.pushing && c.breakable > 0 && c.breakable < 10) {
+            if (this.lean?.id !== c.id || this.lean.age > 0.4) this.lean = { id: c.id, t: 0, age: 0 };
+            if (this.lean.age > 0) this.lean.t += dt; this.lean.age = 0;
+            through = this.lean.t > (c.tough ? clamp(c.breakable * 4 / mass, 0.2, 2) : c.soft ? clamp(c.breakable * 1.2 / mass, 0.08, 0.6) : clamp(c.breakable * 9 / mass, 0.5, 2.6));
+          }
+          if (through) {
+            this.lean = null; c.active = false;
+            this.speed *= 1 - (c.soft && !c.tough ? clamp(c.breakable * 1.1 / mass, 0.03, 0.3) : clamp(c.breakable * 1.7 / mass, 0.04, 0.45));
             onBreak?.(c, this);
             return;
           }
-          const ram = OBJECTS[c.type]?.collapse?.ram;
+          const ram = HOUSES_FALL && OBJECTS[c.type]?.collapse?.ram;
           if (ram && !c.stub && mass >= 40 && v > ram) { this.speed *= 0.6; onBreak?.(c, this); return; }
           this.pos.x += p.x; this.pos.z += p.z; k.x += p.x; k.z += p.z;
           moved = true;

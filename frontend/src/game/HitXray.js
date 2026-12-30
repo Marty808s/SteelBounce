@@ -7,9 +7,9 @@ import { getTank } from '../tank/TankRegistry.js';
 const TIME = 3.6, FLY = 0.32;
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 const ghostMat = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color('#6f9fb4') }, uK: { value: 1 } },
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color('#8fc4dc') }, uK: { value: 1 } },
   vertexShader: 'varying vec3 vN,vP; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); vP=p.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*p; }',
-  fragmentShader: 'uniform vec3 uC; uniform float uK; varying vec3 vN,vP; void main(){ float f=1.-abs(dot(normalize(vN),normalize(vP))); gl_FragColor=vec4(uC*(.055+.5*pow(f,2.2))*uK,1.); }' });
+  fragmentShader: 'uniform vec3 uC; uniform float uK; varying vec3 vN,vP; void main(){ float f=1.-abs(dot(normalize(vN),normalize(vP))); gl_FragColor=vec4(uC*(.085+.62*pow(f,1.9))*uK,1.); }' });
 const solidMat = () => new THREE.ShaderMaterial({
   uniforms: { uC: { value: new THREE.Color() } }, vertexShader: 'varying vec3 vN; void main(){ vN=normalMatrix*normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: 'uniform vec3 uC; varying vec3 vN; void main(){ gl_FragColor=vec4(uC*(.45+.55*max(0.,dot(normalize(vN),normalize(vec3(.3,.8,.6))))),1.); }' });
@@ -25,7 +25,7 @@ function trackShape(gear) {
 export class HitXray {
   constructor(renderer) {
     this.r = renderer; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(24, 1.7, 0.5, 80); this.t = TIME; this.ghosts = new Map();
-    this.color = { idle: new THREE.Color('#55707e'), hit: new THREE.Color('#ff4a30'), old: new THREE.Color('#f0a030') };
+    this.color = { idle: new THREE.Color('#7f9dad'), hit: new THREE.Color('#ff4a30'), old: new THREE.Color('#f0a030') };
     const beam = (c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, transparent: true, depthTest: false }); this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 8).translate(0, 0.5, 0), beam('#ffd24a')); this.inner = new THREE.Mesh(this.beam.geometry, beam('#ff7a3a'));
     this.shell = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 14), beam('#fff2c8')); this.ring = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.24, 28), beam('#ffd24a')); this.ring.material.side = THREE.DoubleSide;
     this.frag = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(20 * 6), 3)), new THREE.LineBasicMaterial({ color: '#ffb060', transparent: true, depthTest: false, toneMapped: false }));
@@ -63,13 +63,13 @@ export class HitXray {
     this.shell.position.copy(this.p).addScaledVector(this.d, -S * (1 - k)); if (after > 0) this.shell.position.copy(this.p).addScaledVector(this.out, this.len * a); this.shell.quaternion.setFromUnitVectors(UP, after > 0 ? this.out : this.d); this.shell.visible = a < 1 || !this.pen;
     this.frag.visible = after > 0; this.frag.material.opacity = Math.max(0, 1 - Math.max(0, after - 0.5) * 0.5); this.ring.visible = after > 0; this.ring.scale.setScalar(1 + Math.max(0, 0.5 - after) * 2.4);
     const blink = after > 0 ? 0.7 + 0.3 * Math.cos(after * 9) : 0; for (const [n, st] of Object.entries(this.state)) { const u = G.solid[n].uniforms.uC.value; if (st === 'hit') u.copy(this.color.idle).lerp(this.color.hit, blink); else u.copy(this.color[st]); }
-    for (const m of [G.mat, G.hot]) m.uniforms.uC.value.set(this.dead && after > 0 ? '#c4553c' : '#6f9fb4');
+    for (const m of [G.mat, G.hot]) m.uniforms.uC.value.set(this.dead && after > 0 ? '#c4553c' : '#8fc4dc');
     const y = this.yaw + this.t * 0.09, e = 0.36; this.cam.position.set(Math.sin(y) * Math.cos(e) * this.far, this.mid + Math.sin(e) * this.far, Math.cos(y) * Math.cos(e) * this.far); this.cam.lookAt(0, this.mid, 0); return this.on;
   }
   /** box = výřez na obrazovce v bodech CSS */
   render(box) {
     if (!this.on || !box?.width) return; const r = this.r, auto = r.autoClear, sh = r.shadowMap.autoUpdate, y = innerHeight - box.bottom; this.cam.aspect = box.width / box.height; this.cam.updateProjectionMatrix();
-    this.old ||= new THREE.Color(); r.getClearColor(this.old); const al = r.getClearAlpha(); r.setRenderTarget(null); r.shadowMap.autoUpdate = false; r.autoClear = true; r.setClearColor('#10161a', 1); r.setViewport(box.left, y, box.width, box.height); r.setScissor(box.left, y, box.width, box.height); r.setScissorTest(true);
+    this.old ||= new THREE.Color(); r.getClearColor(this.old); const al = r.getClearAlpha(); r.setRenderTarget(null); r.shadowMap.autoUpdate = false; r.autoClear = true; r.setClearColor('#22323c', 1); r.setViewport(box.left, y, box.width, box.height); r.setScissor(box.left, y, box.width, box.height); r.setScissorTest(true);
     r.render(this.scene, this.cam);
     r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.setClearColor(this.old, al); r.autoClear = auto; r.shadowMap.autoUpdate = sh;
   }

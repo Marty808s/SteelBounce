@@ -287,7 +287,7 @@ export class Match {
   }
 
   #breakPart(c, dx, dz, by) {
-    c.active = false; if (by && c.tree) by.stats.trees++;
+    c.active = false; if (by) by.stats[c.tree ? 'trees' : 'houses']++; // houses = rozbité překážky (název zůstal kvůli uloženým úkolům)
     this.events.push({ type: 'break', id: c.id, what: c.tree ? 'tree' : 'object', kind: c.type, ref: c.ref, part: c.part, stub: !!c.stub, x: c.x, y: c.y0, z: c.z, dx, dz });
   }
   /** Zásah objektu: drobnosti se rozpadnou, budovy se po vyčerpání výdrže zřítí. */
@@ -297,7 +297,6 @@ export class Match {
     const o = this.map.objects[c.ref]; if (!o || o.hp === undefined || o.collapsed) return;
     o.hp -= amount;
     if (o.hp > 0) return;
-    if (by) by.stats.houses++;
     collapseObject(this.world.collision, o);
     this.world.nav.refresh(o.x, o.z, 12);
     this.events.push({ type: 'collapse', ref: o.index, kind: o.type, pos: { x: o.x, y: o.y, z: o.z } });

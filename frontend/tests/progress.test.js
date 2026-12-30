@@ -59,7 +59,7 @@ test('prémiové tanky: jen za zlaťáky, vydělávají víc, bitvami se zlaťá
 test('úkoly: postup, splnění, odměna a nový úkol místo hotového', () => {
   const p = new Profile(store()), w = (stats, o = {}) => ({ stats: { damage: 0, kills: 0, ...stats }, state: 'won', difficulty: 'recruit', hp: 1, ...o }); assert.equal(p.data.missions.active.length, 3);
   let r = p.reward('vosa', w({ kills: 4 })); assert.equal(r.missions.length, 0); r = p.reward('vosa', w({ kills: 7 })); assert.deepEqual(r.missions.map((m) => m.id), ['kills']);
-  const c = p.credits; r = p.reward('vosa', w({})); assert.deepEqual(r.missions.map((m) => m.id), ['wins']); assert.equal(p.credits, c + r.credits + r.bonus); assert.ok(r.bonus >= 3000);
+  const c = p.credits; r = p.reward('vosa', w({})); assert.deepEqual(r.missions.map((m) => m.id), ['wins']); assert.equal(p.credits, c + r.credits + r.bonus); assert.ok(r.bonus >= 1500);
   const a = p.data.missions.active.map((q) => q.id); assert.equal(new Set(a).size, 3); assert.ok(!a.includes('kills'));
   for (let i = 0; i < 200; i++) { p.reward('vosa', w({ kills: 6, damage: 3000, bounced: 6, capture: 60, modules: 5, houses: 3, pens: 9, trees: 12, shots: 9 })); assert.equal(new Set(p.data.missions.active.map((q) => q.id)).size, 3); } assert.ok(p.data.missions.done > 100);
 });
@@ -81,7 +81,7 @@ test('denní úkoly: tři na den, odměna jednou, o půlnoci nové, posun hodin 
   let t = new Date(2026, 11, 29, 23, 30); const s = store(), p = new Profile(s, () => t), all = { damage: 9000, kills: 9, bounced: 20, modules: 9, houses: 5, pens: 20, trees: 40, far: 9 }, w = { stats: all, state: 'won', difficulty: 'recruit', hp: 1 };
   assert.equal(p.daily().list.length, 3); assert.equal(minutesLeft(t), 30); const first = p.daily().list.map((q) => q.id); let bonus = 0, done = 0, whole = 0;
   for (let i = 0; i < 4; i++) { const c = p.credits, r = p.reward('vosa', w); assert.equal(p.credits, c + r.credits + r.bonus); done += r.daily.length; whole += r.dailyAll ? 1 : 0; bonus += r.daily.reduce((a, q) => a + q.credits, 0); }
-  assert.equal(done, 3); assert.equal(whole, 1); assert.equal(bonus, 7500); assert.ok(DAILY_ALL > 0); assert.equal(dailyDone(p.daily()), 3);
+  assert.equal(done, 3); assert.equal(whole, 1); assert.equal(bonus, 3750); assert.ok(DAILY_ALL > 0); assert.equal(dailyDone(p.daily()), 3);
   assert.equal(dailyDone(new Profile(s, () => t).daily()), 3, 'uloží se'); t = new Date(2026, 11, 28, 12); assert.equal(dailyDone(p.daily()), 3);
   t = new Date(2026, 11, 30, 0, 1); assert.equal(dailyDone(p.daily()), 0); assert.notDeepEqual(p.daily().list.map((q) => q.id), first);
   const seen = new Set(); for (let i = 0; i < 40; i++) { t = new Date(2027, 0, 1 + i, 9); const L = p.daily().list.map((q) => q.id); assert.equal(new Set(L).size, 3); L.forEach((q) => seen.add(q)); } assert.equal(seen.size, DAILY.length, 'vystřídají se všechny');

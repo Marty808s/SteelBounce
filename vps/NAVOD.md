@@ -24,4 +24,8 @@ Stav a výpis serveru pro online hru:
     systemctl status steel-bounce
     sudo journalctl -u steel-bounce -n 50
 
+Kolik hráčů server utáhne (umělí hráči na zkušebním portu, asi 6 minut, nejlépe když zrovna nikdo nehraje):
+
+    sudo bash /opt/steel-bounce/vps/zatez.sh
+
 Soubor `nginx_steel-vounce` a `deploy.js` se při tomhle postupu nepoužívají.

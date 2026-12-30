@@ -130,7 +130,10 @@ export class Effects {
   broken(type, e) {
     const y = e.y + 1.4;
     if (type === 'tree') { this.dirt(e.x, y - 0.4, e.z, 7, { up: 1.6, v: 1.6, s1: 2.2 }); return; }
-    const col = { stonewall: '#8c8678', fence: '#7a6248', crates: '#8c8a64', haybale: '#c4a654', sandbags: '#94835c', tower: '#7a6248', chimney: '#96604a', lamp: '#33352f', barricade: '#8a7a68', logs: '#8f7656', ruin: '#96604a', stub: '#9a8a76' }[type] || '#777'; this.throwDebris(e.x, y - 0.4, e.z, ['stonewall', 'ruin', 'stub'].includes(type) ? 26 : 14, col, 5, { x: e.dx, y: 0.6, z: e.dz }, ['stonewall', 'ruin'].includes(type) ? 3.4 : 1.2); this.dirt(e.x, y - 0.6, e.z, 14, { spread: type === 'stonewall' || type === 'fence' ? 2.2 : 0.7, up: 2, s1: 2.8, life: 1.3 });
+    const col = { stonewall: '#8c8678', fence: '#7a6248', crates: '#8c8a64', haybale: '#c4a654', sandbags: '#94835c', tower: '#7a6248', chimney: '#96604a', lamp: '#33352f', barricade: '#8a7a68', logs: '#8f7656', ruin: '#96604a', stub: '#9a8a76', shed: '#8c7355' }[type] || '#777', big = ['shed', 'ruin', 'barricade'].includes(type), wall = ['stonewall', 'ruin', 'stub'].includes(type);
+    if (big) { this.dirt(e.x, y - 0.5, e.z, 26, { spread: 2.4, up: 2.4, v: 3, s0: 1.2, s1: 5.5, life: 2.2, a: 0.6, drag: 1.4 }); this.throwDebris(e.x, y + 0.4, e.z, 20, type === 'ruin' ? '#b0705a' : '#6f5a45', 6.5, { x: e.dx, y: 0.9, z: e.dz }, 2.4); }
+    if (type === 'sandbags') this.dirt(e.x, y - 0.9, e.z, 22, { spread: 1.8, up: 1.4, v: 2.2, s0: 0.8, s1: 3.6, life: 1.7, a: 0.6 });
+    this.throwDebris(e.x, y - 0.4, e.z, wall ? 34 : 20, col, 5, { x: e.dx, y: 0.6, z: e.dz }, ['stonewall', 'ruin'].includes(type) ? 3.4 : 1.2); this.dirt(e.x, y - 0.6, e.z, 14, { spread: type === 'stonewall' || type === 'fence' ? 2.2 : 0.7, up: 2, s1: 2.8, life: 1.3 });
   }
   /** Bubliny a pěna na hladině nad potopeným tankem */
   bubbles(x, z, n = 2) { const y = this.data.field.water + 0.08; for (let i = 0; i < n; i++) this.soft.spawn({ x: x + R(-1.5, 1.5), y, z: z + R(-1.5, 1.5), vx: R(-0.4, 0.4), vy: R(0.4, 1.6), vz: R(-0.4, 0.4), s0: 0.25, s1: R(0.7, 1.7), life: R(0.5, 1.1), r: 0.82, g: 0.88, b: 0.9, a: 0.6, grav: 3 }); }

@@ -84,8 +84,9 @@ export class OnlineSync {
   /** Vlastní tank: stejný výpočet jako na serveru, hned po stisku klávesy */
   #predict(dt, cmd) {
     const m = this.match, me = m.player; this.acc += dt;
-    // rozdíl od serveru se rozloží do mnoha snímků, nejvýš 2,5 metru za sekundu
-    if (this.fix) { const far = Math.hypot(this.fix.x, this.fix.z); this.#shift(Math.min(1 - Math.exp(-3.5 * dt), far > 1e-6 ? 2.5 * dt / far : 1)); }
+    // rozdíl od serveru se rozloží do mnoha snímků: malý nejvýš 2,5 m/s, větší rychleji, aby nenarostl až na skok;
+    // rychlost a natočení se dorovnávají vždy stejně, jinak by tank zaseknutý jen na téhle straně zůstal stát
+    if (this.fix) { const far = Math.hypot(this.fix.x, this.fix.z); const k = 1 - Math.exp(-3.5 * dt); this.#shift(Math.min(k, far > 1e-6 ? (2.5 + Math.max(0, far - 0.6) * 5) * dt / far : 1), k); }
     while (this.acc >= TICK) {
       this.acc -= TICK; me.savePrev();
       me.step(TICK, cmd, m.world, (c) => { const o = c.breakable ? null : m.world.map.objects[c.ref]; if (o && !o.collapsed) collapseObject(m.world.collision, o); });
@@ -111,9 +112,9 @@ export class OnlineSync {
   }
 
   /** Posune vlastní tank o část rozdílu, a s ním i záznam jízdy, aby se stejný rozdíl nedorovnával dvakrát */
-  #shift(g) {
-    const me = this.match.player, F = this.fix, x = F.x * g, z = F.z * g, yaw = F.yaw * g, speed = F.speed * g, ty = F.ty * g, gp = F.gp * g;
-    for (const k in F) F[k] *= 1 - g;
+  #shift(g, q = g) {
+    const me = this.match.player, F = this.fix, x = F.x * g, z = F.z * g, yaw = F.yaw * q, speed = F.speed * q, ty = F.ty * q, gp = F.gp * q;
+    for (const k in F) F[k] *= 1 - (k === 'x' || k === 'z' ? g : q);
     me.pos.x += x; me.pos.z += z; me.yaw = wrapAngle(me.yaw + yaw); me.speed += speed; me.turretYaw = wrapAngle(me.turretYaw + ty); me.gunPitch += gp;
     const p = me.prev; p.pos.x += x; p.pos.z += z; p.turretYaw = wrapAngle(p.turretYaw + ty); p.gunPitch += gp;
     for (const e of this.trail) { e.x += x; e.z += z; e.yaw = wrapAngle(e.yaw + yaw); e.speed += speed; e.ty = wrapAngle(e.ty + ty); e.gp += gp; }

@@ -5,7 +5,7 @@ const SX = [-100, -30, 40, 110], SZ = [-90, -10, 70], L = 6; // osy ulic a výš
 
 export default {
   id: 'mesto', name: 'Ocelov', subtitle: 'Ulice, náměstí a továrna',
-  desc: 'Souboje za rohem na pár metrů. Činžáky chrání, dokud je někdo nerozstřílí. Objet město jde po okrajových loukách.',
+  desc: 'Souboje za rohem na pár metrů. Za činžákem jste v bezpečí, zídky a pytle nevydrží. Objet město jde po okrajových loukách.',
   seed: 83, size: 600, cells: 256, water: null,
   height(x, z, n) {
     const c = Math.max(Math.abs(x - 5) * 0.94, Math.abs(z + 10)), town = 1 - smoothstep(158, 215, c);

@@ -132,7 +132,7 @@ Nahrávky jsou v `src/assets/audio` a vyrábí je `python3 tools/make-sounds.py`
 
 ## Mapy
 
-Zelené údolí, Rudá pevnost, Zamrzlé jezero (po ledě se klouže) Ocelov (město se zbořitelnými činžáky), Severní přístav (mola, lodě a kontejnery; přes hranu nábřeží se spadnout nedá) a Tichý hvozd (borový les, paseky, bažiny a pila).
+Zelené údolí, Rudá pevnost, Zamrzlé jezero (po ledě se klouže) Ocelov (město s činžáky), Severní přístav (mola, lodě a kontejnery; přes hranu nábřeží se spadnout nedá) a Tichý hvozd (borový les, paseky, bažiny a pila).
 
 ## Přidání mapy
 
