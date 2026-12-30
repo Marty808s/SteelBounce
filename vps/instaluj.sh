@@ -86,8 +86,11 @@ After=network.target
 [Service]
 User=$UZIVATEL
 WorkingDirectory=$SLOZKA/backend
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$PORT PATH=$NODE/bin:/usr/bin:/bin
-ExecStart=$NODE/bin/node $SLOZKA/node_modules/tsx/dist/cli.mjs server.ts
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$PORT PATH=$NODE/bin:/usr/bin:/bin DATA_DIR=/var/lib/steel-bounce
+# účty hráčů a jejich zálohy; složku vytvoří systemd a čte ji jen server hry
+StateDirectory=steel-bounce
+StateDirectoryMode=0700
+ExecStart=$NODE/bin/node --disable-warning=ExperimentalWarning $SLOZKA/node_modules/tsx/dist/cli.mjs server.ts
 Restart=always
 RestartSec=3
 Nice=-10
@@ -133,6 +136,15 @@ location /matchmake/ {
     proxy_set_header X-Forwarded-Proto \$scheme;
 }
 location = /health { proxy_pass http://127.0.0.1:$PORT; }
+# Účty hráčů
+location ^~ /api/ {
+    client_max_body_size 64k;
+    proxy_pass http://127.0.0.1:$PORT;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+}
 
 # Sestavené soubory mají v názvu otisk, takže se můžou pamatovat dlouho; stránka samotná ne
 location ^~ /assets/ { expires 30d; try_files \$uri =404; }

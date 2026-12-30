@@ -3,7 +3,7 @@
 // Použití: node backend/tools/zatez.mjs [počty hráčů, třeba 8,16,32] [lidí v jedné bitvě 1 až 8, zbytek doplní boti]
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cpus, totalmem } from 'node:os';
+import { cpus, tmpdir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@colyseus/sdk';
@@ -39,7 +39,7 @@ async function main(counts) {
   console.log(PER === SIZE ? 'Bitvy 4 na 4, samí lidé' : `Bitvy 4 na 4, lidí v každé: ${PER}, zbytek boti`);
   let best = 0;
   for (const n of counts) {
-    const srv = spawn(process.execPath, [tsx, 'server.ts'], { cwd: backend, env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', NODE_ENV: 'production' }, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
+    const srv = spawn(process.execPath, [tsx, 'server.ts'], { cwd: backend, env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', NODE_ENV: 'production', DATA_DIR: join(tmpdir(), `steel-bounce-zatez-${process.pid}`) }, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
     try {
       if (await fetch(`http://127.0.0.1:${PORT}/health`).then(() => true, () => false)) throw new Error('jeden test už běží, počkejte, až skončí');
       for (let i = 0; ; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) break; } catch { /* ještě startuje */ } if (i > 60) throw new Error('zkušební server se nerozběhl'); await sleep(250); }

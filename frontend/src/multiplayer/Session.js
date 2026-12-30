@@ -41,6 +41,8 @@ export class OnlineSession {
     this.offEvents = this.room.onMessage('events', ({ t, list }) => this.sync.events(t, (list || []).map(reviveEvent)));
     this.offSay = this.room.onMessage('say', ({ id, k }) => this.match.events.push({ type: 'say', id, k }));
     this.room.onStateChange(this.patch);
+    /** Odměna pro přihlášeného hráče; počítá ji server hned po bitvě */
+    this.paid = new Promise((resolve) => { this.offPaid = this.room.onMessage('odmena', resolve); });
     /** Server spadl nebo se přerušilo připojení; Game nastaví, co se má stát */
     this.onLost = null;
     /** Krátký výpadek: knihovna se připojuje zpět sama, server na hráče 20 s čeká */
@@ -53,8 +55,8 @@ export class OnlineSession {
   }
 
   /** Rychlá hra (size), nová místnost pro pozvané (invite), nebo připojení kódem (code) */
-  static async connect({ name, tank, size = 1, code = null, invite = null }) {
-    const client = new Client(SERVER_URL), me = { name, tank };
+  static async connect({ name, token = null, tz = 0, tank, size = 1, code = null, invite = null }) {
+    const client = new Client(SERVER_URL), me = { name, tank, ...(token ? { token, tz } : {}) };
     const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size, tier: getTank(tank).tier }));
     room.onMessage('ping', () => room.send('pong')); // server si měří odezvu
     if (!room.state?.players) await new Promise((resolve) => room.onStateChange.once(resolve));
@@ -126,7 +128,7 @@ export class OnlineSession {
   /** keep = hráč zůstává v místnosti a čeká na odvetu */
   dispose(keep = false) {
     if (this.closed) return; this.closed = true;
-    this.offEvents?.(); this.offSay?.(); this.room.onStateChange.remove(this.patch);
+    this.offEvents?.(); this.offSay?.(); this.offPaid?.(); this.room.onStateChange.remove(this.patch);
     if (!keep) this.room.leave();
   }
 }

@@ -157,3 +157,11 @@ Server je v `../backend` (Colyseus). Počítá celou bitvu stejným `Match` jako
 
 Tank je arkádový a drží se terénu, tuhá tělesa tedy nejsou potřeba. Vlastní kolize jsou
 menší a stejně fungují v prohlížeči i na serveru.
+
+## Účty
+
+Přihlášení je dobrovolné, bez účtu se postup ukládá v prohlížeči. S účtem ho drží server (`backend/accounts`): nákupy i odměny
+počítá stejný `Profile.js` jako ve hře, prohlížeč jen říká, co chce hráč udělat. Online bitvy hodnotí server podle vlastních čísel,
+u bitev s počítačem hlídá, jestli výsledek jde za danou dobu stihnout. E-maily se nesbírají, zapomenuté heslo řeší záchranný kód.
+Databáze je jeden soubor SQLite, při vývoji v `backend/data`. Potřebuje Node.js 22.13 nebo novější, jinak hra běží bez přihlášení.
+Testy serveru: `npm test -w backend`.

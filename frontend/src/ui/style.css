@@ -224,3 +224,9 @@ body:has(#hud:not([hidden])) #view{cursor:none}
 .main aside .goal{margin-top:12px;max-width:330px}.result .goal{width:min(360px,88vw)}.aimset{margin:2px 0 10px;padding:7px 14px;background:var(--paper2);color:var(--ink);border-radius:2px;font-weight:650}.aimset:hover{background:var(--green);color:var(--chalk)}.aimed{font-weight:700;color:#2c6b36;margin-bottom:10px}
 @media (max-width:1250px),(max-height:700px){.howto{display:none}.goal strong{font-size:19px}.hall .ser{display:none}}
 @media (max-height:720px){.result .goal{display:none}}
+/* účet */
+input[type=password]{width:100%;padding:8px 10px;border:0;border-radius:2px;background:var(--paper2);color:var(--ink);font:650 20px/1.2 var(--cond)}
+.account{grid-template-columns:minmax(300px,480px);background:rgba(16,22,16,.82)}.acc{display:grid;gap:6px;width:100%}.acc label{font-weight:650;margin-top:6px}.acc h2{overflow-wrap:anywhere}.acc p{margin:4px 0}.acc input:focus-visible{outline:3px solid var(--green)}.acc .hint:empty{display:none}
+.acc .play{width:100%;text-align:center;margin-top:10px}.acc .play:disabled{opacity:.55}.acc .alt{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px}.acc .alt button{color:var(--ink);background:none;padding:4px 0;font:650 19px/1.2 var(--cond);text-decoration:underline;text-underline-offset:3px;text-shadow:none}
+.rescue{display:block;padding:14px 10px;margin:6px 0 10px;background:var(--paper2);border-radius:2px;font:700 25px/1.25 ui-monospace,Consolas,monospace;text-align:center;user-select:all;overflow-wrap:anywhere}
+.privacy{grid-template-columns:minmax(300px,760px)}.privacy .sheet p{max-width:70ch}.privacy .sheet h3{margin:12px 0 3px;color:var(--ink);font-weight:750}.privacy .sheet h3:first-child{margin-top:0}.sheet .plain{color:var(--ink);background:none;padding:4px 0;font:650 19px/1.2 var(--cond);text-decoration:underline;text-underline-offset:3px;text-shadow:none}

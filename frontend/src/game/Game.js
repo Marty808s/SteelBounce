@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Match, TICK } from './Match.js';
 import { LocalSession, OnlineSession } from '../multiplayer/Session.js';
-import { cleanCode, cleanUsername, codeFromLink, loadUsername, roomLink, saveUsername } from '../multiplayer/online.js';
+import { SERVER_URL, cleanCode, cleanUsername, codeFromLink, loadUsername, roomLink, saveUsername } from '../multiplayer/online.js';
 import { makeCommand, SHELLS } from '../tank/TankSim.js';
 import { Post, Sharp } from '../utils/Post.js';
 import { Life } from '../environment/Life.js';
@@ -30,7 +30,7 @@ import { QUALITY, qualityOf, adaptScale } from '../utils/quality.js';
 import { autoTurn } from '../tank/autoTurn.js';
 import { HitXray } from './HitXray.js';
 import { getCamo } from '../progress/camos.js';
-import { Profile } from '../progress/Profile.js';
+import { PlayerProfile, makeApi } from '../progress/Account.js';
 import { TankThumbs } from './TankThumbs.js';
 import { clamp } from '../utils/math.js';
 import { setLang, tr, inline } from '../i18n.js';
@@ -42,13 +42,13 @@ export class Game {
   constructor({ canvas, hud, menu, load }) {
     this.canvas = canvas; this.loadEl = load; this.hudEl = hud; this.settings = loadSettings(); setLang(this.settings.lang); load.querySelector('span').textContent = tr('Načítám');
     let store = null; try { store = window.localStorage; } catch { /* zakázané úložiště */ }
-    this.profile = new Profile(store); if (!this.profile.owns(this.settings.tank)) this.settings.tank = 'vosa'; this.username = loadUsername(); this.online = false; this.lobbyRoom = null;
+    this.profile = new PlayerProfile(store, makeApi(SERVER_URL)); if (!this.profile.owns(this.settings.tank)) this.settings.tank = 'vosa'; this.username = loadUsername(); this.online = false; this.lobbyRoom = null;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 2200); this.rig = new ThirdPersonCamera(this.camera); this.audio = new AudioSystem(); this.audio.volume = this.settings.volume; this.audio.musicVolume = this.settings.music; this.audio.wantMusic = true; this.input = new Input(canvas); this.hud = new Hud(hud); this.topo = new Map(); this.cmd = makeCommand(); this.aim = new THREE.Vector3(); this.state = 'menu';
     this.menu = new Menu(menu, {
       settings: this.settings, sound: (k) => { this.audio.unlock(); this.audio.click(k); }, change: (k, v) => this.change(k, v), mapCanvas: (id) => this.mapCanvas(id), onScreen: (n) => { this.showroom?.setScreen(n); if (n !== 'tanks') this.showTank(this.settings.tank); },
-      profile: this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id),
+      profile: this.profile, account: () => this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id),
       backup: () => this.profile.backup(), restore: (t) => { if (!this.profile.restore(t)) return false; if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); this.showTank(this.settings.tank); return true; },
       tryCamo: (id, c) => this.showTank(id, getCamo(c)),
       setCamo: (id, c) => { const ok = this.profile.setCamo(id, c); if (ok) this.showTank(id); return ok; },
@@ -58,6 +58,8 @@ export class Game {
       /** Volby zakladatele se pamatují pro příští místnost */
       roomConfig: (c) => { for (const [k, v] of Object.entries(c)) this.change({ size: 'roomSize', map: 'roomMap', coop: 'roomCoop', bots: 'roomBots', difficulty: 'roomDifficulty' }[k], v); this.lobbyRoom?.send('config', c); },
     });
+    this.profile.onChange = () => { if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); if (this.state === 'menu') this.menu.refresh(); };
+    this.profile.onSignedOut = () => { this.profile.onChange(); if (this.state === 'menu') this.menu.open('account', { lost: true }); };
     this.input.full = this.settings.full; this.input.onUnlock = () => { if (this.state === 'play') this.pause(); };
     addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (this.state === 'play') this.pause(); });
     addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(); });
@@ -69,7 +71,7 @@ export class Game {
   }
   async init() {
     await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(); this.menu.root_('main'); if (code) this.menu.open('online', { code }); if (code) this.menu.roomCode = code; } this.loadEl.hidden = true; this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
+    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(); this.menu.root_('main'); if (code) this.menu.open('online', { code }); if (code) this.menu.roomCode = code; } this.loadEl.hidden = true; this.profile.refresh(); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   showTank(id, camo = this.profile.camo(id)) { this.showroom?.setTank(id, camo); }
   mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }
@@ -96,7 +98,7 @@ export class Game {
   async startMatch(training = false, mission = null) {
     const T = training ? TRAINING : null, M = this.mission = training ? null : mission, set = this.settings, s = T ? { ...set, map: T.map, tank: T.tank, enemies: 0, allies: 0, mode: 'training', weather: 'clear' } : M ? { ...set, map: M.map, weather: M.weather, difficulty: M.difficulty, mode: M.mode } : set, def = applyCondition(getMap(s.map), pickCondition(s.weather)); this.audio.unlock(); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = T ? tr('Výcvik') : M ? tr(M.name) : def.condition === 'clear' ? tr(def.name) : `${tr(def.name)}: ${inline(tr(CONDITIONS[def.condition].name))}`; this.loadEl.querySelector('span').textContent = M ? tr(M.task) : tr('Připravuji bojiště'); this.audio.music(false); this.loadEl.hidden = false;
     const locking = this.input.lock(); await frame(); this.disposeMatch(); const q = qualityOf(s), topo = this.mapCanvas(s.map); await frame();
-    const data = buildMapData(def); this.session = new LocalSession({ map: data, humans: [{ id: 'player', tank: s.tank, upgrades: T ? {} : this.profile.data.tanks[s.tank]?.up }], base: T ? T.base : undefined, enemies: s.enemies, allies: s.allies, mode: s.mode, difficulty: this.played = s.difficulty, seed: (Math.random() * 1e9) | 0, ...(M ? matchOptions(M) : {}) }); const m = this.match = this.session.match; this.training = null; if (T) { m.player.spawn(...T.start, m.world); this.training = new Training(m); this.trainYaw = null; }
+    const data = buildMapData(def); this.session = new LocalSession({ map: data, humans: [{ id: 'player', tank: s.tank, upgrades: T ? {} : this.profile.data.tanks[s.tank]?.up }], base: T ? T.base : undefined, enemies: s.enemies, allies: s.allies, mode: s.mode, difficulty: this.played = s.difficulty, seed: (Math.random() * 1e9) | 0, ...(M ? matchOptions(M) : {}) }); const m = this.match = this.session.match; this.training = null; if (!T) this.profile.startBattle({ tank: s.tank, difficulty: s.difficulty, mission: M?.id ?? null }); if (T) { m.player.spawn(...T.start, m.world); this.training = new Training(m); this.trainYaw = null; }
     this.scene = new THREE.Scene(); this.renderer.toneMappingExposure = def.look.exposure; this.mapView = new MapView(this.scene, this.renderer, data, q); await frame(); this.fx = new Effects(this.scene, data, q, this.mapView.trace, this.mapView.terrain); this.air = airOf(def, data.field); this.life = new Life(this.scene, data, this.fx, q); this.mapView.buildings.onShatter = (o, d) => { if (!this.fx) return; for (const t of [6, 13, 20]) this.fx.collapse({ x: o.x + d[0] * t, y: o.y - 1, z: o.z + d[1] * t }); this.audio.collapse(o); this.rig.shake = 0.7; }; this.baseView = m.base && new BaseView(this.scene, m.base, data.field); const spot = this.training?.goal || (m.rules?.goal?.place && m.rules.goal); this.beacon = spot ? new Beacon(this.scene, data.field) : null; this.beacon?.set(spot); this.bolt = def.look.fall === 'rain' ? 6 : 0; this.envI = this.scene.environmentIntensity; this.cmd.shell = 0; this.views = new Map();
     this.def = def; this.data = data; this.number = 101; for (const t of m.tanks) this.addView(t); if (m.rules) for (const c of m.kinds()) { getBlueprint(c); await frame(); } // tanky, které dorazí později, se vyrobí už teď
     this.camera.clearViewOffset(); this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); this.rig.baseFov = s.fov; this.rig.reset(m.player.yaw); this.rig.update(0.016, m.player, this.views.get(m.playerId), m.world); this.mapView.update(0.016, this.camera, this.rig.focus); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.draw(this.scene);
@@ -111,15 +113,18 @@ export class Game {
   }
   /** how: {} = rychlá hra, { invite: true } = nová místnost, { code } = do místnosti kamaráda */
   async startOnline(how = {}) {
-    const name = cleanUsername(this.username), S = this.settings, code = cleanCode(how.code);
+    const name = this.profile.name || cleanUsername(this.username), S = this.settings, code = cleanCode(how.code);
     if (name.length < 2) { this.menu.open('online'); return; }
     this.disposeMatch(); this.audio.unlock(); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = tr('Online hra'); this.loadEl.querySelector('span').textContent = tr('Připojuji se k serveru'); this.loadEl.hidden = false;
     let room;
     try {
       this.cancelOnline(false);
-      room = await OnlineSession.connect({ name, tank: S.tank, size: S.teamSize, code, invite: how.invite ? { size: S.roomSize, map: S.roomMap, coop: S.roomCoop, bots: S.roomBots, difficulty: S.roomDifficulty } : null });
+      await this.profile.flush(); room = await OnlineSession.connect({ name, token: this.profile.token, tz: this.profile.tz, tank: S.tank, size: S.teamSize, code, invite: how.invite ? { size: S.roomSize, map: S.roomMap, coop: S.roomCoop, bots: S.roomBots, difficulty: S.roomDifficulty } : null });
     } catch (e) {
       const gone = code && (e.code === 522 || e.code === 525 || /not found|locked|expired/i.test(e.message || ''));
+      if (/vypršelo/.test(e.message || '')) { this.profile.refresh(); this.#onlineError('Přihlášení vypršelo. Přihlaste se znovu.'); return; }
+      if (/patří hráči/.test(e.message || '')) { this.#onlineError('Tohle jméno patří hráči s účtem. Zvolte jiné, nebo se přihlaste.'); return; }
+      if (/v garáži nemáte/.test(e.message || '')) { this.profile.refresh(); this.#onlineError('Tenhle tank v garáži nemáte.'); return; }
       this.#onlineError(gone ? 'Místnost s tímhle kódem není, je plná, nebo se v ní právě hraje.' : /novější verzi/.test(e.message || '') ? 'Server má novější verzi hry. Obnovte stránku klávesami Ctrl+F5.' : e.message || 'Server není dostupný'); return;
     }
     await this.#wait(room);
@@ -161,15 +166,18 @@ export class Game {
   /** Online se svět zastavit nedá: menu se otevře přes hru, která běží dál, jen tank stojí bez povelů */
   pause() { this.state = 'pause'; this.session.halt?.(); this.input.release(); if (!this.online) this.audio.pause(true); this.menu.root_('pause'); }
   async resume() { if (this.resuming) return; this.resuming = true; const ok = await this.input.lock(true); this.resuming = false; if (this.state !== 'pause') return; this.menu.hide(); if (!ok) { this.waitClick(); return; } this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); }
-  finish() {
+  async finish() {
     if (this.training) { this.state = 'result'; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(true); this.menu.root_('trained', this.profile.finishTraining(TRAINING_CREDITS)); this.audio.music(true); return; }
-    this.endKillCam(); this.state = 'result'; this.input.enabled = false; this.input.release(); const m = this.match; this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(m.state === 'won'); const reward = this.profile.reward(m.player.config.id, { stats: m.player.stats, state: m.state, reason: m.reason, hp: m.player.alive ? m.player.hp / m.player.maxHp : 0, difficulty: this.played }), M = this.mission; setTimeout(() => { if (this.state === 'result') this.audio.music(true); }, 3500); this.menu.root_('result', { mission: M && { def: M, ...this.profile.finishMission(M, evalStars(M, m)) }, mode: m.mode, wave: m.rules?.wave, online: this.online, reward, tank: m.player.config, state: m.state, reason: m.reason, stats: m.player.stats, time: m.time, kills: m.player.stats.kills, foes: this.online ? m.tanks.filter((t) => t.team !== m.player.team).length : m.foesTotal }); }
+    this.endKillCam(); this.state = 'result'; this.input.enabled = false; this.input.release(); const m = this.match; this.hudEl.hidden = true; this.audio.stopAll(); this.audio.result(m.state === 'won'); const M = this.mission, P = this.profile, S = this.session, stars = M ? evalStars(M, m) : 0; setTimeout(() => { if (this.state === 'result') this.audio.music(true); }, 3500);
+    const paid = this.online && P.token ? await Promise.race([S.paid, new Promise((r) => setTimeout(r, 4000))]) : null; if (this.state !== 'result' || this.match !== m) { P.refresh(); return; }
+    const { reward, mission } = paid ? { reward: P.adoptOnline(paid), mission: null } : P.finishBattle(m.player.config.id, { stats: m.player.stats, state: m.state, reason: m.reason, hp: m.player.alive ? m.player.hp / m.player.maxHp : 0, difficulty: this.played }, M, stars); if (this.online && P.token && !paid) P.refresh();
+    this.menu.root_('result', { mission: M && { def: M, ...mission }, mode: m.mode, wave: m.rules?.wave, online: this.online, reward, tank: m.player.config, state: m.state, reason: m.reason, stats: m.player.stats, time: m.time, kills: m.player.stats.kills, foes: this.online ? m.tanks.filter((t) => t.team !== m.player.team).length : m.foesTotal }); }
   startKillCam() {
     const p = this.match.player, d = p.death; if (!d || d.splash || d.arc || d.from.distanceTo(d.pos) < 6) return false;
     d.dir = d.pos.clone().sub(d.from).normalize(); this.fx.clearSmoke(); this.killcam = new KillCam(this.scene, this.match.world, { ...d, pen: d.shell === 'ap' }, p, this.views.get(p.id), this.profile.camo(p.config.id)); return true;
   }
   endKillCam() { this.killcam?.dispose(); this.killcam = null; this.hud.kill(null); }
-  toMenu() { this.cancelOnline(false); this.disposeMatch(); this.online = false; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.renderer.toneMappingExposure = 0.95; this.state = 'menu'; this.audio.music(true); this.menu.root_('main'); }
+  toMenu() { if (this.online) this.profile.refresh(); this.cancelOnline(false); this.disposeMatch(); this.online = false; this.input.enabled = false; this.input.release(); this.hudEl.hidden = true; this.renderer.toneMappingExposure = 0.95; this.state = 'menu'; this.audio.music(true); this.menu.root_('main'); }
   disposeMatch(keepRoom = false) {
     if (!this.match) return; this.xray?.hide(); this.session?.dispose(keepRoom); this.audio.stopAll(); this.views.forEach((v) => v.dispose()); this.mapView.dispose(); this.baseView?.dispose(); this.baseView = null; this.beacon?.dispose(); this.beacon = null; this.endKillCam(); this.fx.dispose(); this.life.dispose(); const keep = new Set();
     this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !keep.has(o.geometry)) { keep.add(o.geometry); o.geometry.dispose(); } }); this.renderer.renderLists.dispose(); this.scene = this.match = this.session = null;

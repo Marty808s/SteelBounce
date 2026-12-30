@@ -24,6 +24,14 @@ Stav a výpis serveru pro online hru:
     systemctl status steel-bounce
     sudo journalctl -u steel-bounce -n 50
 
+Účty hráčů jsou v `/var/lib/steel-bounce/ucty.db`, denní zálohy za posledních 14 dnů vedle ve složce `zalohy`.
+Když hráč ztratí heslo i záchranný kód, vydá mu nový správce (nápovědu vypíše příkaz bez parametrů):
+
+    sudo bash /opt/steel-bounce/vps/ucet.sh kod JMENO
+
+Obnova ze zálohy: zastavit hru (`systemctl stop steel-bounce`), smazat `ucty.db-wal` a `ucty.db-shm`,
+zálohu zkopírovat přes `ucty.db`, nastavit vlastníka `chown steelbounce: ucty.db` a hru zase spustit.
+
 Kolik hráčů server utáhne (umělí hráči na zkušebním portu, asi 6 minut, nejlépe když zrovna nikdo nehraje):
 
     sudo bash /opt/steel-bounce/vps/zatez.sh

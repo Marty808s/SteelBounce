@@ -49,6 +49,8 @@ export class Profile {
     }
     return base;
   }
+  /** Data odjinud (ze serveru) převezme jen v platné podobě */
+  sane(d) { const c = this.#clean(d); delete c.refunded; return c; }
   save() { try { this.storage?.setItem(KEY, JSON.stringify(this.data)); } catch { /* úložiště nemusí být dostupné */ } }
   /** Začne od začátku. Zlaťáky a tanky za ně koupené zůstávají, jsou zaplacené. */
   reset() {

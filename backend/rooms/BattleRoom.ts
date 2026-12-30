@@ -7,6 +7,7 @@ import { TREE, getTank } from "../../frontend/src/tank/TankRegistry.js";
 import { makeCommand } from "../../frontend/src/tank/TankSim.js";
 import { DIFFICULTY } from "../../frontend/src/ai/AIController.js";
 import { BattleState, TankState } from "./BattleState.js";
+import { accounts } from "../accounts/index.js";
 
 const MAX_TEAM = 4;
 /** Kolikrát za sekundu se bitva spočítá a pošle její stav; mezi stavy si prohlížeč pohyb dopočítá */
@@ -31,7 +32,9 @@ const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const usedCodes = new Set<string>();
 
 type Config = { size?: number; map?: string; coop?: boolean; bots?: boolean; difficulty?: string };
-type JoinOptions = Config & { name?: string; tank?: string; invite?: boolean; tier?: number };
+type JoinOptions = Config & { name?: string; tank?: string; invite?: boolean; tier?: number; token?: string; tz?: number };
+/** user = číslo účtu, 0 = hráč bez přihlášení; tz = posun jeho časového pásma kvůli denním úkolům */
+type Auth = { name: string; tank: string; user: number; tz: number };
 type CommandMessage = {
   seq?: number;
   throttle?: number;
@@ -126,6 +129,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   commands = new Map<string, ReturnType<typeof makeCommand>>();
   acks = new Map<string, { seq: number; age: number }>();
   said = new Map<string, number[]>();
+  /** Kdo je kdo: hráč v místnosti → účet */
+  members = new Map<string, Auth>();
   /** Odeslaná měření odezvy: hráč → čas odeslání */
   pings = new Map<string, number>();
   acc = 0;
@@ -150,6 +155,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     tank: (client: Client, tank: unknown) => {
       const player = this.state.players.get(client.sessionId);
       const next = cleanTank(tank);
+      const user = this.members.get(client.sessionId)?.user;
+      if (user && !accounts()?.owns(user, next)) return;
       if (this.state.phase === "lobby" && player && this.#fits(next)) player.tank = next;
     },
     /** Přestup do druhého týmu, když je tam místo */
@@ -214,16 +221,21 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     usedCodes.delete(this.state.code);
   }
 
-  onAuth(_client: Client, options: JoinOptions): { name: string; tank: string } {
-    const name = cleanName(options?.name);
+  onAuth(_client: Client, options: JoinOptions): Auth {
+    const user = options?.token ? accounts()?.who(options.token) : null;
+    if (options?.token && !user) throw new Error("Přihlášení vypršelo. Přihlaste se znovu.");
+    const name = user ? user.name : cleanName(options?.name);
     if (name.length < 2) throw new Error("Zadejte uživatelské jméno o délce 2 až 16 znaků.");
     const tank = cleanTank(options?.tank);
     if (!this.#fits(tank)) throw new Error("Server má novější verzi hry. Obnovte stránku klávesami Ctrl+F5.");
-    return { name, tank };
+    if (user && !accounts()!.owns(user.id, tank)) throw new Error("Tenhle tank v garáži nemáte.");
+    if (!user && accounts()?.nameTaken(name)) throw new Error("Tohle jméno patří hráči s účtem. Zvolte jiné, nebo se přihlaste.");
+    return { name, tank, user: user?.id ?? 0, tz: Number(options?.tz) || 0 };
   }
 
   onJoin(client: Client): void {
-    const auth = client.auth as { name: string; tank: string };
+    const auth = client.auth as Auth;
+    this.members.set(client.sessionId, auth);
     const player = new TankState();
     player.id = client.sessionId;
     player.name = auth.name;
@@ -315,6 +327,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   /** Připraví místnost na další bitvu. */
   #newRound(): void {
     this.match = null;
+    for (const id of this.members.keys()) if (!this.commands.has(id)) this.members.delete(id);
     this.acks.clear();
     this.early = false;
     for (const [id, player] of [...this.state.players.entries()]) {
@@ -487,7 +500,28 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.#sync();
     if (this.match.state !== "running") {
       this.state.phase = "ended";
+      this.#payOut();
       this.clock.setTimeout(() => this.#newRound(), RESET_WAIT);
+    }
+  }
+
+  /** Odměny přihlášeným hráčům za právě skončenou bitvu, podle čísel serveru */
+  #payOut(): void {
+    const match = this.match;
+    const book = accounts();
+    if (!match || !book) return;
+    for (const tank of match.tanks) {
+      const member = this.members.get(tank.id);
+      if (!member?.user) continue;
+      if (!this.commands.has(tank.id) && !tank.stats.damage) continue; // hned odešel a nic neudělal
+      try {
+        const won = match.winnerTeam === tank.team && match.state !== "draw";
+        const state = match.state === "draw" ? "draw" : won ? "won" : "lost";
+        const paid = book.reward(member.user, tank.config.id, { stats: tank.stats, state, reason: match.reason, hp: tank.alive ? tank.hp / tank.maxHp : 0, difficulty: null }, member.tz);
+        if (paid) this.clients.find((c) => c.sessionId === tank.id)?.send("odmena", paid);
+      } catch (error) {
+        console.error("Odměna se nezapsala:", error);
+      }
     }
   }
 
