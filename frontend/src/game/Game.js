@@ -33,6 +33,7 @@ import { getCamo } from '../progress/camos.js';
 import { PlayerProfile, makeApi } from '../progress/Account.js';
 import { LOGIN, secretLogin } from '../version.js';
 import { allowStorage, storage } from '../utils/storage.js';
+import { updateNow, watchUpdates } from '../utils/update.js';
 import { startPresence } from '../multiplayer/Presence.js';
 import { TankThumbs } from './TankThumbs.js';
 import { clamp } from '../utils/math.js';
@@ -76,7 +77,7 @@ export class Game {
   }
   async init() {
     await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(), go = () => { this.menu.root_('main'); if (code) this.menu.open('online', { code }); else if (secretLogin()) this.menu.open('account'); }; if (code) this.menu.roomCode = code; if (this.settings.informed) go(); else this.menu.root_('welcome', go); } this.loadEl.hidden = true; this.profile.refresh(); startPresence(this.profile.api, (l) => this.menu.setLive(l), () => this.state === 'menu'); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
+    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(), go = () => { this.menu.root_('main'); if (code) this.menu.open('online', { code }); else if (secretLogin()) this.menu.open('account'); else if (location.hash === '#online') { history.replaceState(history.state, '', location.pathname); this.menu.open('online'); } }; if (code) this.menu.roomCode = code; if (this.settings.informed) go(); else this.menu.root_('welcome', go); } this.loadEl.hidden = true; this.profile.refresh(); startPresence(this.profile.api, (l) => this.menu.setLive(l), () => this.state === 'menu'); watchUpdates({ ready: () => this.state === 'menu' && this.menu.current === 'main' && this.settings.informed, before: () => this.profile.flush(), show: () => this.menu.updating() }); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   showTank(id, camo = this.profile.camo(id)) { this.showroom?.setTank(id, camo); }
   mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }
@@ -123,7 +124,7 @@ export class Game {
     this.disposeMatch(); this.audio.unlock(); this.input.enabled = false; this.state = 'load'; this.menu.hide(); this.hudEl.hidden = true; this.loadEl.querySelector('b').textContent = tr('Online hra'); this.loadEl.querySelector('span').textContent = tr('Připojuji se k serveru'); this.loadEl.hidden = false;
     let room;
     try {
-      this.cancelOnline(false);
+      this.cancelOnline(false); if (this.settings.informed && !code && await updateNow()) return; // se starou verzí by server nepustil
       await this.profile.flush(); room = await OnlineSession.connect({ name, token: this.profile.token, tz: this.profile.tz, tank: S.tank, size: S.teamSize, code, invite: how.invite ? { size: S.roomSize, map: S.roomMap, coop: S.roomCoop, bots: S.roomBots, difficulty: S.roomDifficulty } : null });
     } catch (e) {
       const gone = code && (e.code === 522 || e.code === 525 || /not found|locked|expired/i.test(e.message || ''));

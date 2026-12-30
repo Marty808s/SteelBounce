@@ -84,6 +84,8 @@ export class Menu {
   #live() { return `<p class="counts">${this.#liveText()}</p>`; }
   /** Čísla o hráčích online ze serveru; null = server neodpovídá */
   setLive(l) { this.live = l; const p = this.root.querySelector('.counts'); if (p) p.innerHTML = this.#liveText(); }
+  /** Vyšla nová verze, stránka se za chvilku obnoví */
+  updating() { this.root.querySelector('.fresh')?.remove(); this.root.append(el(`<p class="fresh" role="status">${tr('Je tu nová verze hry. Stránka se za chvilku obnoví.')}</p>`)); }
   /** Přehled pro správce */
   server() { return serverView(this.api.account()); }
   /** Má se nabízet přihlášení? Kdo už přihlášený je, svůj účet vidí vždycky */

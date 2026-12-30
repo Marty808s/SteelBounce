@@ -72,6 +72,15 @@ if [ -f package-lock.json ]; then jako npm ci --no-audit --no-fund; else jako np
 krok "Sestavení hry"
 jako npm run build -w frontend
 [ -f frontend/dist/index.html ] || konec "sestavená hra chybí"
+# Běžící online bitvy se nechají dohrát. Kdo čekat nechce: HNED=1 před příkazem
+if [ -z "${HNED:-}" ] && systemctl is-active --quiet steel-bounce; then
+  bitev() { curl -fsS -m 5 -X POST -H 'content-type: application/json' -d '{}' "http://127.0.0.1:$PORT/api/online" 2>/dev/null | grep -oE '"battles":[0-9]+' | grep -oE '[0-9]+$' || echo 0; }
+  for i in $(seq 90); do
+    B="$(bitev)"; [ "$B" != 0 ] || break
+    [ "$i" != 1 ] || echo "Čekám, až se dohraje (nejvýš 15 minut). Běžící bitvy: $B. Nechcete čekat? Ctrl+C a pak: sudo HNED=1 bash $0"
+    sleep 10
+  done
+fi
 mkdir -p "$WEB"; rm -rf "$WEB.nova" "$WEB.stara"
 cp -r frontend/dist "$WEB.nova"
 mv "$WEB" "$WEB.stara"; mv "$WEB.nova" "$WEB"; rm -rf "$WEB.stara"

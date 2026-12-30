@@ -691,4 +691,5 @@ export const UI = [
   ['Obnovit výchozí', 'Obnoviť predvolené', 'Restore defaults', 'Standard wiederherstellen', 'Przywróć domyślne'],
   ['Opravdu obnovit?', 'Naozaj obnoviť?', 'Really restore?', 'Wirklich zurücksetzen?', 'Na pewno przywrócić?'],
   ['Obnoveno', 'Obnovené', 'Restored', 'Zurückgesetzt', 'Przywrócono'],
+  ['Je tu nová verze hry. Stránka se za chvilku obnoví.', 'Je tu nová verzia hry. Stránka sa o chvíľu obnoví.', 'A new version of the game is here. The page will reload in a moment.', 'Eine neue Version ist da. Die Seite wird gleich neu geladen.', 'Jest nowa wersja gry. Strona zaraz się odświeży.'],
 ];
