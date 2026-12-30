@@ -261,7 +261,7 @@ export class Menu {
       [tr('Bez účtu'), tr('Postup, nastavení a přezdívka zůstávají jen ve vašem prohlížeči. V online bitvě server zpracuje přezdívku a hru, ale po bitvě si je neukládá. Přezdívku uvidí ostatní hráči.')],
       [tr('S účtem'), tr('Na server se uloží zvolené jméno, otisk hesla a záchranného kódu, postup ve hře a kdy jste účet založili a naposledy hráli. Samotné heslo ani kód neznáme. E-mail, skutečné jméno ani věk nechceme.')],
       [tr('IP adresa'), tr('Webový server si jako každý jiný zapisuje, z jaké adresy a kdy se kdo připojil. Slouží to k ochraně před útoky a k hledání chyb a maže se to po 14 dnech.')],
-      [tr('Kde to je'), tr('Na pronajatém serveru v Evropské unii u společnosti Contabo. Údaje neprodáváme a nikomu dalšímu je nedáváme. Hra nemá reklamy, měření návštěvnosti ani cookies.')],
+      [tr('Kde to je'), tr('Na pronajatém serveru v Evropské unii u společnosti SwizCloud. Údaje neprodáváme a nikomu dalšímu je nedáváme. Hra nemá reklamy, měření návštěvnosti ani cookies.')],
       [tr('Jak dlouho a jak to smazat'), tr('Údaje účtu máme, dokud ho nesmažete. Uděláte to sami v nabídce Účet, ze záloh pak zmizí do 14 dnů. Můžete si také napsat o výpis svých údajů, jejich opravu nebo si stěžovat u úřadu pro ochranu osobních údajů.')],
       [tr('Proč to smíme ukládat'), tr('Údaje účtu potřebujeme, aby účet vůbec fungoval. Záznamy s IP adresou máme kvůli bezpečnosti serveru. K ničemu jinému je nepoužíváme.')],
     ];
