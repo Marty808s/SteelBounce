@@ -9,3 +9,8 @@ test('bitva se nezamčenou myší neběží dál: krátký výpadek projde, del�
   i.busy = 1; assert.equal(i.loose(1), false, 'prohlížeč zámek po Esc chvíli odmítá'); assert.equal(i.loose(1), true);
   i.free = true; assert.equal(i.loose(9), false, 've vložené stránce se hraje s volnou myší');
 });
+
+test('zámek myši se nikdy nežádá v přímém režimu, ten na dvou monitorech pouští kurzor ven', async () => {
+  const asked = [], el = { requestPointerLock: async (o) => { asked.push(o); if (asked.length > 1) document.pointerLockElement = el; else throw new Error('ještě ne'); } }; globalThis.window ??= { top: null }; const i = new Input(el); i.enabled = true; i.everLocked = true;
+  assert.equal(await i.lock('click'), true); assert.deepEqual(asked, [undefined, undefined]); assert.equal(i.free, false); document.pointerLockElement = null;
+});

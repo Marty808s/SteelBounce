@@ -10,7 +10,7 @@ export class Input {
     addEventListener('mouseup', (e) => { if (e.button === 0) this.fire = false; });
     addEventListener('wheel', (e) => { if (this.active) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
-    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === this.el; if (was && !this.locked) { if (performance.now() - (this.fillAt || -1e4) < 1500) this.#afterFill(); else this.onUnlock?.(); }
+    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === this.el; if (was && !this.locked) this.onUnlock?.();
       if (this.locked && !this.want) { this.locked = false; document.exitPointerLock(); } // zámek dorazil pozdě, hráč už je zase v pauze
       if (this.locked) { this.everLocked = true; this.free = false; this.onLock?.(); } });
   }
@@ -21,21 +21,27 @@ export class Input {
     if (this.locked) return true; if (gesture === 'click') this.tries = (this.tries || 0) + 1; // klávesy se nepočítají, jinak by pár stisků WASD zapnulo volnou myš
     const turn = this.turn = (this.turn || 0) + 1, end = performance.now() + (this.everLocked ? 2600 : 250);
     do {
-      for (const o of [{ unadjustedMovement: true }, undefined]) {
-        try { const p = this.el.requestPointerLock(o); if (p) await Promise.race([p, new Promise((r) => setTimeout(r, 700))]); /* prohlížeč někdy neodpoví vůbec */ else await new Promise((r) => setTimeout(r, 120)); } catch { /* zatím ne */ }
-        if (this.locked || document.pointerLockElement === this.el) { if (!this.want) { document.exitPointerLock(); return false; } this.locked = this.everLocked = true; this.#fill(); return true; } // celá obrazovka až po zámku: spotřebuje kliknutí a zámek by pak prohlížeč odmítl
-      }
+      // Jen běžný zámek. S { unadjustedMovement: true } Chrome na Windows kurzor sice schová, ale nedrží: na dvou monitorech vyjede vedle (ověřeno testem).
+      try { const p = this.el.requestPointerLock(); if (p) await Promise.race([p, new Promise((r) => setTimeout(r, 700))]); /* prohlížeč někdy neodpoví vůbec */ else await new Promise((r) => setTimeout(r, 120)); } catch { /* zatím ne */ }
+      if (this.locked || document.pointerLockElement === this.el) { if (!this.want) { document.exitPointerLock(); return false; } this.locked = this.everLocked = true; this.tries = 0; return true; }
       await new Promise((r) => setTimeout(r, 180));
     } while (performance.now() < end && turn === this.turn && this.want);
-    // tady uzamčení nefunguje (hra vložená do jiné stránky nebo opakovaně odmítnutý klik): náhradní režim s volnou myší
-    if (!this.everLocked && turn === this.turn && (window.top !== window || this.tries >= 3)) { this.free = true; return true; }
+    // tady uzamčení nefunguje: hra vložená do jiné stránky má náhradní režim s volnou myší. Jinde až po šesti marných kliknutích, protože s volnou myší kurzor utíká na druhý monitor.
+    if (!this.everLocked && turn === this.turn && (window.top !== window || this.tries >= 6)) { this.free = true; return true; }
     return false;
   }
-  /** Celá obrazovka: na více monitorech se myš nemá kam ztratit a hra je bez lišty prohlížeče */
-  #fill() { if (!this.full || document.fullscreenElement || window.top !== window || performance.now() - (this.fillAt || -1e4) < 1500) return; this.fillAt = performance.now(); try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); } catch { /* prohlížeč to nedovolil */ } }
-  /** Přechod na celou obrazovku může zámek pustit a hra se kvůli tomu nemá zastavit. Esc ale ruší obojí, a to pauza být má. */
-  async #afterFill() { await new Promise((r) => setTimeout(r, 600)); if (this.locked) return; if (!document.fullscreenElement || !(await this.lock())) this.onUnlock?.(); }
-  release() { this.want = false; this.fillAt = null; this.turn = (this.turn || 0) + 1; this.free = false; this.fire = false; if (document.pointerLockElement) document.exitPointerLock(); }
+  /** Má se před zámkem ještě přejít na celou obrazovku? */
+  get wantsFull() { return this.full && !document.fullscreenElement && window.top === window && !!document.documentElement.requestFullscreen && (this.refused || 0) < 2; }
+  /**
+   * Celá obrazovka se zapíná vždycky PŘED zámkem myši. Přepnutí okna se zamčenou myší umí zámek zrušit nebo rozhodit a hra by se kvůli tomu zastavila.
+   * Vrátí true, když se obrazovka přepnula: prohlížeč tím spotřeboval kliknutí a na zámek potřebuje další.
+   */
+  async fill() {
+    if (!this.wantsFull) return false;
+    try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { this.refused = (this.refused || 0) + 1; return false; }
+    this.refused = 0; navigator.keyboard?.lock?.(['Escape']).catch(() => {}); return true; // Esc pak jen otevře pauzu a obrazovku nechá být; podržením ji pořád zavře
+  }
+  release() { this.want = false; this.turn = (this.turn || 0) + 1; this.free = false; this.fire = false; if (document.pointerLockElement) document.exitPointerLock(); }
   /** Bitva běží, ale kurzor není zamčený? Vrátí true, když už je čas hráče zastavit, dřív než mu myš uteče z okna. */
   loose(dt) { if (this.active || !this.enabled) { this.gap = 0; return false; } this.gap = (this.gap || 0) + dt; if (this.gap < (this.busy ? 1.8 : 0.3)) return false; this.gap = 0; return true; }
   /** Ve volném režimu otáčí kameru i kurzor u okraje okna */

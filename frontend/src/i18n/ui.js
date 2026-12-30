@@ -30,6 +30,7 @@ export const UI = [
   ['Pokračovat', 'Pokračovať', 'Continue', 'Fortsetzen', 'Kontynuuj'],
   ['Restartovat', 'Reštartovať', 'Restart', 'Neu starten', 'Zacznij od nowa'],
   ['Hlavní menu', 'Hlavné menu', 'Main menu', 'Hauptmenü', 'Menu główne'],
+  ['Prohlížeč nechce zamknout myš. Zavřete tento panel a otevřete hru v novém.', 'Prehliadač nechce zamknúť myš. Zatvorte tento panel a otvorte hru v novom.', 'The browser will not lock the mouse. Close this tab and open the game in a new one.', 'Der Browser sperrt die Maus nicht. Schließen Sie diesen Tab und öffnen Sie das Spiel in einem neuen.', 'Przeglądarka nie chce zablokować myszy. Zamknij tę kartę i otwórz grę w nowej.'],
   ['Klikněte a převezměte velení', 'Kliknite a prevezmite velenie', 'Click to take command', 'Klicken und Kommando übernehmen', 'Kliknij i przejmij dowodzenie'],
   ['{t}. Bojiště: {m}.', '{t}. Bojisko: {m}.', '{t}. Battlefield: {m}.', '{t}. Schlachtfeld: {m}.', '{t}. Pole bitwy: {m}.'],
   ['Načítám', 'Načítavam', 'Loading', 'Lädt', 'Wczytywanie'],

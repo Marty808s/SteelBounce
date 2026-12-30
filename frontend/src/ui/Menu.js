@@ -371,5 +371,5 @@ export class Menu {
     return [2, 3, 5].some((l) => l >  r.before && l  <= r.after) ? tr('V garáži čekají nová vylepšení.') : '';
   }
   trained(credits) { return el(`<div class="center result won"><h1>${tr('Výcvik splněn')}</h1><p>${tr('Teď už víte všechno, co potřebujete. První bitvu si dejte s obtížností Nováček.')}</p>${credits ? `<div class="gain"><div><b>+${num(credits)}</b><span>${tr('oceli')}</span></div></div>` : ''}<nav><button class="play" data-do="toBattle">${tr('Do boje')}</button><button data-do="quit">${tr('Hlavní menu')}</button></nav></div>`); }
-  ready() { return el(`<div class="center ready"><h1>${tr('Klikněte a převezměte velení')}</h1></div>`); }
+  ready({ stuck = false } = {}) { return el(`<div class="center ready"><h1>${tr('Klikněte a převezměte velení')}</h1>${stuck ? `<p class="hint">${tr('Prohlížeč nechce zamknout myš. Zavřete tento panel a otevřete hru v novém.')}</p>` : ''}</div>`); }
 }
