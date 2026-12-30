@@ -128,7 +128,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   state = new BattleState();
   match: Match | null = null;
   commands = new Map<string, ReturnType<typeof makeCommand>>();
-  acks = new Map<string, { seq: number; age: number }>();
+  acks = new Map<string, { seq: number; age: number; at: number }>();
   said = new Map<string, number[]>();
   /** Kdo je kdo: hráč v místnosti → účet */
   members = new Map<string, Auth>();
@@ -202,7 +202,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       if (waiting?.repair) cmd.repair = true;
       if (waiting?.smoke) cmd.smoke = true;
       this.commands.set(client.sessionId, cmd);
-      this.acks.set(client.sessionId, { seq: Number(message?.seq) || 0, age: 0 });
+      this.acks.set(client.sessionId, { seq: Number(message?.seq) || 0, age: 0, at: performance.now() });
     },
   };
 
@@ -491,8 +491,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   /** Jeden takt: výpočet, události a hned za nimi stav */
   beat(): void {
     const now = performance.now();
-    this.#tick(now - this.last);
+    const passed = now - this.last;
     this.last = now;
+    this.#tick(passed);
     this.broadcastPatch();
   }
 
@@ -571,7 +572,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       row.damage = Math.round(tank.stats.damage);
       const ack = this.acks.get(tank.id);
       row.ack = ack?.seq ?? 0;
-      row.ackAge = ack?.age ?? 0;
+      // skutečné stáří povelu v okamžiku tohohle stavu; počítat ho po dávkách kroků by kolísalo o celý takt
+      row.ackAge = ack ? (this.last - ack.at) / 1000 - this.acc : 0;
     }
   }
 }

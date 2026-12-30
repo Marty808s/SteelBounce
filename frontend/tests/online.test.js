@@ -77,3 +77,15 @@ test('online: škrtnutí o překážku neskončí skokem', () => {
     assert.ok(most < 0.6, `posun za snímek ${most.toFixed(2)} m (zatáčení ${steer}, odezva ${lag})`);
   }
 });
+
+test('online: vlastní tank se za jízdy nepřibrzďuje a nevrací kvůli srovnávání se serverem', () => {
+  const place = (m) => { for (const c of m.world.collision.colliders) c.active = false; };
+  for (const [lag, jitter] of [[0.03, 0.004], [0.06, 0.03]]) {
+    let was = null, sum = 0, n = 0, worst = 0;
+    simulate({ lag, jitter, seconds: 16, place, drive: (t) => Object.assign(makeCommand(), { throttle: 1, steer: (Math.floor(t * 1.5) % 3) - 1 }), onFrame: ({ now, client, sync }) => {
+      const me = client.player, p = me.prev.pos.clone().lerp(me.pos, sync.alpha);
+      if (was && now > 6 && me.speed > 4) { const e = Math.abs(Math.hypot(p.x - was.x, p.z - was.z) * 60 - me.speed); sum += e * e; n++; worst = Math.max(worst, e); } was = p;
+    } });
+    const rms = Math.sqrt(sum / n); assert.ok(n > 300 && rms < 0.2 && worst < 0.9, `odezva ${lag}: kolísání ${rms.toFixed(2)}, nejvíc ${worst.toFixed(2)} m/s`);
+  }
+});

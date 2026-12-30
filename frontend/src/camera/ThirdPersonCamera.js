@@ -10,7 +10,7 @@ export class ThirdPersonCamera {
     this.camera = camera; this.yaw = 0; this.pitch = -0.12; this.dist = 13; this.smoothDist = 13; this.sniper = false; this.zoom = 0;
     this.focus = new THREE.Vector3(); this.shake = 0; this.baseFov = 55; this.first = true; this.dir = new THREE.Vector3(0, 0, 1);
   }
-  reset(yaw) { this.yaw = yaw; this.pitch = -0.1; this.dist = 13; this.sniper = false; this.first = true; this.shake = 0; this.last = null; this.switched = false; }
+  reset(yaw) { this.yaw = yaw; this.pitch = -0.1; this.dist = 13; this.sniper = false; this.first = true; this.was = null; this.shake = 0; this.last = null; this.switched = false; }
   look(dx, dy, sens, invert) {
     if (this.sky) { // dělostřelecký pohled: myš posouvá bod na mapě
       const k = this.height * 0.0017 * sens, s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = dy * (invert ? -1 : 1);
@@ -43,7 +43,7 @@ export class ThirdPersonCamera {
     const cam = this.camera, dims = sim.config.dims, g = view.group.position;
     // střed sledování: vodorovně těsně, svisle měkce – nerovnosti neházejí obrazem
     if (this.first) { this.focus.copy(g); this.first = false; }
-    this.focus.x = damp(this.focus.x, g.x, 26, dt); this.focus.z = damp(this.focus.z, g.z, 26, dt); this.focus.y = damp(this.focus.y, g.y, 9, dt);
+    this.#follow('x', g.x, dt); this.#follow('z', g.z, dt); this.focus.y = damp(this.focus.y, g.y, 9, dt);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     const sh = this.shake ** 2 * 0.35;
     let fov = this.baseFov;
@@ -70,6 +70,12 @@ export class ThirdPersonCamera {
     cam.lookAt(_t.copy(cam.position).add(this.dir));
     const f = damp(cam.fov, fov, 16, dt); if (Math.abs(f - cam.fov) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
+  }
+
+  /** Tlumené sledování, které počítá s tím, že se tank během snímku pohyboval; obyčejné tlumení by při nestejně dlouhých snímcích tankem na obrazovce cukalo */
+  #follow(k, to, dt) {
+    const from = this.was?.[k] ?? to; (this.was ||= {})[k] = to; if (dt <= 0) return;
+    const lag = (to - from) / dt / 26; this.focus[k] = Math.abs(to - from) > 5 ? to : to - lag + (this.focus[k] - from + lag) * Math.exp(-26 * dt);
   }
 
   /** Natočí pohled tak, aby z místa `from` zůstal kříž na bodu, na který se mířilo doteď */

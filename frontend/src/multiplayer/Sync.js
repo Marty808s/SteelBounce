@@ -39,7 +39,7 @@ export class OnlineSync {
     if (this.offset === null || Math.abs(o - this.offset) > 1) { this.offset = o; this.jitter = 0; } else {
       this.jitter += (Math.abs(o - this.offset) - this.jitter) * 0.08; this.offset += (o - this.offset) * 0.05;
     }
-    this.#correct(snap.rows.get(this.match.playerId));
+    this.#correct(snap.rows.get(this.match.playerId), snap.t);
   }
 
   /** Události platné v čase t */
@@ -101,12 +101,17 @@ export class OnlineSync {
   #knockMe(me, t, hit) { const { speed, yawRate } = t; collide(me, t, hit, hit.at); t.speed = speed; t.yawRate = yawRate; t.push.x = t.push.z = 0; }
 
   /** Porovná vlastní tank se serverem ve stejném okamžiku a rozdíl po troškách dorovná */
-  #correct(r) {
+  #correct(r, t) {
     const me = this.match.player; if (!r) return;
     me.hp = r.hp; if (!r.alive) { me.alive = false; return; } this.#parts(me, r);
     if (r.ack >= this.shellSeq) { me.shell = r.shell; me.reload = r.reload; }
     const H = this.trail, at = this.sent.get(r.ack); if (!H.length || at === undefined) return;
-    const i = clamp(Math.round((at + r.ackAge - H[0].t) / TICK), 0, H.length - 1), h = H[i];
+    // O kolik jsou zdejší hodiny před serverem. Jednotlivý odhad kolísá podle toho, kdy povel zrovna dorazil, a při 50 km/h
+    // by i 20 ms znamenalo 30 cm sem a tam; proto se bere klouzavý průměr a rychle se mění jen po opravdovém výpadku.
+    const raw = at + r.ackAge - t, off = raw - (this.lead ??= raw); this.lead += Math.abs(off) > 0.25 ? off : off * (Math.abs(off) > 0.08 ? 0.15 : 0.03);
+    // stav mezi dvěma kroky, jinak by se poloha zaokrouhlovala po 10 cm
+    const f = clamp((t + this.lead - H[0].t) / TICK, 0, H.length - 1), i = Math.min(Math.floor(f), H.length - 1), a = H[i], b = H[Math.min(i + 1, H.length - 1)], q = f - i;
+    const h = { x: a.x + (b.x - a.x) * q, z: a.z + (b.z - a.z) * q, yaw: lerpAngle(a.yaw, b.yaw, q), speed: a.speed + (b.speed - a.speed) * q, ty: lerpAngle(a.ty, b.ty, q), gp: a.gp + (b.gp - a.gp) * q };
     this.fix = { x: r.x - h.x, z: r.z - h.z, yaw: wrapAngle(r.yaw - h.yaw), speed: r.speed - h.speed, ty: wrapAngle(r.turretYaw - h.ty), gp: r.gunPitch - h.gp };
     if (Math.hypot(this.fix.x, this.fix.z) > SNAP) { this.#shift(1); me.pos.y = r.y; me.savePrev(); }
   }
