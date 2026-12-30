@@ -6,6 +6,6 @@ set -euo pipefail
 NODE=/opt/steel-bounce-node/bin
 [ -x "$NODE/node" ] || { echo "Hra tu není nainstalovaná, nejdřív spusť vps/instaluj.sh"; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-zkus() { runuser -u steelbounce -- env HOME=/home/steelbounce PATH="$NODE:/usr/bin:/bin" nice -n 10 "$NODE/node" backend/tools/zatez.mjs "$@"; echo; }
+zkus() { runuser -u steelbounce -- env HOME=/home/steelbounce PATH="$NODE:/usr/bin:/bin" "$NODE/node" backend/tools/zatez.mjs "$@"; echo; }
 zkus 8,24,48,80,120
 zkus 8,16,24,40 1

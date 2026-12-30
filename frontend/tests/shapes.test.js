@@ -6,7 +6,7 @@ import { addColliders } from '../src/environment/objectDefs.js';
 import { Vector3 } from 'three';
 import { Match, TICK } from '../src/game/Match.js';
 import { makeCommand } from '../src/tank/TankSim.js';
-import { buildMapData } from '../src/environment/MapData.js';
+import { buildMapData, sharedMapData } from '../src/environment/MapData.js';
 import { getMap } from '../src/environment/maps/index.js';
 
 const flat = { heightAt: () => 0, normalAt: () => ({ x: 0, y: 1, z: 0 }) };
@@ -36,4 +36,12 @@ test('pytle s pískem: rozdrtí je i lehký tank bez rozjezdu, domy a pevné vě
   };
   const light = time('wren', 1), heavy = time('hradba', 1); assert.ok(heavy < 1.2 && light < 1.2, `těžký ${heavy.toFixed(1)} s, lehký ${light.toFixed(1)} s`); assert.ok(time('wren', 0) >= 7);
   for (const [map, type] of [['udoli', 'house'], ['udoli', 'church'], ['hvozd', 'timber'], ['pristav', 'quay']]) assert.ok(time('hradba', 1, map, type) >= 7, `${type} se protlačit nesmí`);
+});
+
+test('server: bitvy na stejné mapě mají stejný terén, ale překážky každá svoje', () => {
+  const def = getMap('udoli'), a = sharedMapData(def), b = sharedMapData(def), full = buildMapData(def); assert.equal(a.field, b.field); assert.deepEqual(a.objects, full.objects); assert.equal(a.collision.colliders.length, full.collision.colliders.length);
+  const make = (map) => new Match({ map, humans: [{ id: 'p', tank: 'hradba' }], enemies: 3, allies: 0, seed: 5 }), A = make(a), B = make(b), C = make(full), c = a.collision.colliders.find((q) => q.type === 'sandbags'); c.active = false; assert.ok(b.collision.colliders[c.id].active);
+  let seen = 0; b.collision.query(c.x, c.z, 1, (q) => { if (q === b.collision.colliders[c.id]) seen++; }); assert.equal(seen, 1); c.active = true;
+  for (let i = 0; i < 900; i++) for (const m of [A, B, C]) m.step(new Map([['p', { ...makeCommand(), throttle: 1, steer: 0.1 }]]));
+  for (const m of [B, C]) assert.deepEqual(m.tanks.map((t) => t.pos.toArray()), A.tanks.map((t) => t.pos.toArray()));
 });

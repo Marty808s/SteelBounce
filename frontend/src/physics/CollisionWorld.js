@@ -39,6 +39,14 @@ export class CollisionWorld {
     return c;
   }
 
+  /** Kopie pro další bitvu na stejné mapě: překážky se v ní ničí zvlášť, terén je společný */
+  clone() {
+    const w = new CollisionWorld(this.field), twin = new Map();
+    for (const c of this.colliders) { const q = { ...c, _s: 0 }; twin.set(c, q); w.colliders.push(q); }
+    for (const [k, l] of this.cells) w.cells.set(k, l.map((c) => twin.get(c)));
+    return w;
+  }
+
   query(x, z, r, cb) {
     const s = ++this.stamp;
     const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL);

@@ -1,5 +1,7 @@
 import { defineRoom, defineServer } from "colyseus";
 import { BattleRoom } from "./rooms/BattleRoom.js";
+import { sharedMapData } from "../frontend/src/environment/MapData.js";
+import { MAPS } from "../frontend/src/environment/maps/index.js";
 
 const PORT = Number(process.env.PORT) || 5174;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -14,6 +16,9 @@ const server = defineServer({
     });
   },
 });
+
+// mapy se připraví předem, aby start bitvy nezdržel ostatní
+for (const map of MAPS) sharedMapData(map);
 
 server.listen(PORT, HOST).then(() => {
   console.log(`Steel Bounce backend: http://${HOST}:${PORT}`);

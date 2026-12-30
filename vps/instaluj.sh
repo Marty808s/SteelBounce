@@ -90,6 +90,7 @@ Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$PORT PATH=$NODE/bin:/usr/bi
 ExecStart=$NODE/bin/node $SLOZKA/node_modules/tsx/dist/cli.mjs server.ts
 Restart=always
 RestartSec=3
+Nice=-10
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true

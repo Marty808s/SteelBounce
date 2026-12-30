@@ -1,7 +1,7 @@
 import { Room, type Client } from "colyseus";
 import { Vector3 } from "three";
 import { Match, TICK } from "../../frontend/src/game/Match.js";
-import { buildMapData } from "../../frontend/src/environment/MapData.js";
+import { sharedMapData } from "../../frontend/src/environment/MapData.js";
 import { MAPS, getMap } from "../../frontend/src/environment/maps/index.js";
 import { TREE, getTank } from "../../frontend/src/tank/TankRegistry.js";
 import { makeCommand } from "../../frontend/src/tank/TankSim.js";
@@ -415,7 +415,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     const rows = [...s.players.values()];
     const scale = DIFFICULTY[s.difficulty as keyof typeof DIFFICULTY].damage;
     this.match = new Match({
-      map: buildMapData(getMap(s.mapId)),
+      map: sharedMapData(getMap(s.mapId)),
       humans: rows.filter((p) => !p.bot).map((p) => ({ id: p.id, tank: p.tank, name: p.name, team: p.team })),
       // ve společné hře počítač na nižší obtížnosti ubírá méně, v boji týmů platí pro všechny stejná pravidla
       crews: rows.filter((p) => p.bot).map((p) => ({ id: p.id, tank: p.tank, name: p.name, team: p.team, scale: s.coop && p.team === 1 ? scale : 1 })),

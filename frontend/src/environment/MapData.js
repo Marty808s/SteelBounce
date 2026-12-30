@@ -195,3 +195,11 @@ export function buildMapData(def) {
   const nav = new NavGrid(field, collision);
   return { def, field, raw, collision, nav, objects, roads, splat, splatN: SN, trees, rocks, bushes, decor };
 }
+
+const ready = new Map();
+/** Pro server: mapa se postaví jen jednou a každá bitva dostane vlastní překážky. Stavba trvá i přes vteřinu a ostatní bitvy by zatím stály. */
+export function sharedMapData(def) {
+  if (!ready.has(def.id)) ready.set(def.id, buildMapData(def));
+  const m = ready.get(def.id);
+  return { ...m, collision: m.collision.clone(), objects: m.objects.map((o) => ({ ...o })) };
+}

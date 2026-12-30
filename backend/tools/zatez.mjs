@@ -23,7 +23,9 @@ async function players(n) {
     await wait(150); host.send('start');
   }
   setInterval(() => { for (const p of all) { const me = p.room.state?.players?.get(p.room.sessionId); if (!me || !p.room.connection?.isOpen) continue; p.seq++; const t = p.seq / 60; p.a += 0.004; try { p.room.send('cmd', { seq: p.seq, throttle: Math.sin(t * 0.4 + p.a) > -0.6 ? 1 : -1, steer: Math.sin(t * 0.7 + p.a * 3) * 0.6, brake: false, fire: true, repair: false, smoke: p.seq % 1500 === 0, shell: 0, aim: { x: (me.x || 0) + Math.sin(p.a) * 80, y: (me.y || 0) + 2, z: (me.z || 0) + Math.cos(p.a) * 80 } }); } catch { /* odpojený */ } } }, 1000 / 60);
-  await wait(WARM * 1000); const at = (p) => { const t = p.room.state?.players?.get(p.room.sessionId); return { x: t?.x || 0, z: t?.z || 0, alive: !!t?.alive, shots: t?.reload > 0 ? 1 : 0 }; }; for (const p of all) { p.measure = true; p.from = at(p); } console.log('MERIM'); await wait(MEASURE * 1000);
+  await wait(WARM * 1000); const at = (p) => { const t = p.room.state?.players?.get(p.room.sessionId); return { x: t?.x || 0, z: t?.z || 0, alive: !!t?.alive, shots: t?.reload > 0 ? 1 : 0 }; }; for (const p of all) { p.measure = true; p.from = at(p); } console.log('MERIM'); await wait(MEASURE * 500);
+  // uprostřed měření začne další bitva: nesmí zaseknout ty, které už běží
+  const extra = await new Client(`http://127.0.0.1:${PORT}`).create('battle', { name: 'Test nový', tank: 'boure', size: 1, bots: true, difficulty: 'veteran', invite: true, map: 'hvozd' }); extra.onMessage('*', () => {}); extra.onStateChange(() => {}); extra.send('start'); await wait(MEASURE * 500);
   const g = all.flatMap((p) => p.gaps).sort((a, b) => a - b), q = (k) => g[Math.floor(g.length * k)] ?? 0;
   console.log('VYSLEDEK' + JSON.stringify({ moved: all.filter((p) => { const a = at(p); return Math.hypot(a.x - p.from.x, a.z - p.from.z) > 4; }).length, loading: all.filter((p) => at(p).shots).length, alive: all.filter((p) => at(p).alive).length, hz: g.length / all.length / MEASURE, p50: q(0.5), p99: q(0.99), max: g.at(-1) ?? 0, open: all.filter((p) => p.room.connection?.isOpen).length, phases: [...new Set(all.map((p) => p.phase))], ping: Math.round(all.reduce((s, p) => s + (p.room.state.players.get(p.room.sessionId)?.ping || 0), 0) / all.length) })); process.exit(0);
 }
@@ -31,6 +33,8 @@ async function players(n) {
 async function main(counts) {
   const tsx = join(backend, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs'), hz = +execFileSync('getconf', ['CLK_TCK']), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log(`Počítač: ${cpus().length} jader (${cpus()[0].model.trim()}), ${(totalmem() / 2 ** 30).toFixed(1)} GB paměti`);
+  let last = performance.now(), lag = 0; for (const end = last + 6000; last < end;) { await sleep(10); const t = performance.now(); lag = Math.max(lag, t - last - 10); last = t; }
+  console.log(`Zaseknutí samotného počítače, když se nic neděje: nejdéle ${lag.toFixed(0)} ms (dobré je pod 20 ms)`);
   console.log('Hráčů | bitev | vytížení serveru | stavů/s (má být 30) | 99 % mezer do | nejdelší mezera | paměť | verdikt');
   console.log(PER === SIZE ? 'Bitvy 4 na 4, samí lidé' : `Bitvy 4 na 4, lidí v každé: ${PER}, zbytek boti`);
   let best = 0;
