@@ -349,6 +349,12 @@ export class TankSim {
     const to = _c.copy(lo).sub(_up.set(0, 0, tp[2])).applyQuaternion(qi);
     const td = new Vector3().copy(ld).applyQuaternion(qi);
     test(h.turret, 0, h.turret.z || 0, to, td, ar.turret, 'turret');
+    // velitelská věžička: co je na tanku vidět, jde i trefit; pancíř má jako bok věže
+    const c = h.cupola, was = best;
+    if (c) {
+      const own = c.node === 'turret'; test(c, c.x, c.z, own ? to : lo, own ? td : ld, ar.turret, 'turret');
+      if (best !== was) { best.face = 'side'; best.armor = ar.turret.side; best.turret = own; best.cupola = true; }
+    }
     if (best) {
       if (best.turret) best.normal.applyAxisAngle(Y, this.turretYaw);
       best.normal.applyQuaternion(this.quat);

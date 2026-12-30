@@ -28,7 +28,7 @@ export function getBlueprint(config) {
   if (full) for (const w of gear.wheels) kinds[w.kind].near ||= wheelGeometry(gear.styles[w.kind], w.r, gear.trackWidth * (w.kind === 'return' ? 0.8 : 1), base, true, Math.max(9, Math.round(2 * Math.PI * (w.r + 0.03) / gear.pitch)));
   for (const w of gear.wheels) kinds[w.kind].list.push(w);
   const path = trackPath(gear), nodes = kit.finish(), lift = trackLift(kit.parts, gear, path);
-  const bp = { config, lift, nodes, decals: kit.decals, gear, kinds, path, link: linkGeometry(gear.trackWidth, gear.pitch, config.id), paint: model.paint, tile: camoTile(config.id, model.paint) };
+  const bp = { config, cups: kit.cups || [], lift, nodes, decals: kit.decals, gear, kinds, path, link: linkGeometry(gear.trackWidth, gear.pitch, config.id), paint: model.paint, tile: camoTile(config.id, model.paint) };
   bp.link.scale(1, 1, bp.path.pitch / gear.pitch); if (full) bp.nearLink = richLink(gear.trackWidth, path.pitch, config.nation, config.tier < 3 && config.type !== 'heavy');
   cache.set(id, bp);
   return bp;

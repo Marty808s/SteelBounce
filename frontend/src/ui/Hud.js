@@ -171,6 +171,7 @@ export class Hud {
     const line = (a, b, c, d, w = 1.5, s = '#f2eedd') => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineWidth = w + 2; g.strokeStyle = 'rgba(12,14,10,.55)'; g.stroke(); g.lineWidth = w; g.strokeStyle = s; g.stroke(); };
     if (rig.sniper && !rig.sky) { // optika: stupnice a tubus
       const r = Math.min(this.w, this.h) * 0.49, gr = g.createRadialGradient(cx, cy, r * 0.93, cx, cy, r * 1.04); gr.addColorStop(0, 'rgba(6,8,6,0)'); gr.addColorStop(1, 'rgba(6,8,6,.93)'); g.fillStyle = gr; g.fillRect(0, 0, this.w, this.h);
+      if (!this.el.xray.hidden) { const b = this.el.xray.getBoundingClientRect(); g.clearRect(b.left, b.top, b.width, b.height); } // rentgen se kreslí pod touhle vrstvou, tubus ho nesmí zatmavit
       line(cx - r * 0.8, cy, cx - 34, cy, 1, '#dfe3cf'); line(cx + 34, cy, cx + r * 0.8, cy, 1, '#dfe3cf'); line(cx, cy + 34, cx, cy + r * 0.8, 1, '#dfe3cf'); for (let i = 1; i < 8; i++) { const k = 34 + i * r * 0.095; line(cx - k, cy - 5, cx - k, cy + 5, 1, '#dfe3cf'); line(cx + k, cy - 5, cx + k, cy + 5, 1, '#dfe3cf'); line(cx - (i % 2 ? 6 : 12), cy + k, cx + (i % 2 ? 6 : 12), cy + k, 1, '#dfe3cf'); }
       g.font = '600 17px "Sofia Sans Extra Condensed Variable"'; g.fillStyle = '#dfe3cf'; g.fillText(rig.zoomLabel, cx + r * 0.72, cy - 12);
     }

@@ -17,7 +17,7 @@ const GIANT = { recruit: { traverse: 0.28, reload: 9.5, hits: 20, hp: 0.5, gap: 
 /** Zvětšený tank. Model se nekopíruje, hra ho jen zvětší podle `scale`. */
 export function giantConfig(id, player, allies = 2, k = 1.55, level = 'veteran') {
   const G = GIANT[level] || GIANT.veteran, c = structuredClone(getTank(id)), s = (o, ...f) => f.forEach((q) => { if (typeof o[q] === 'number') o[q] *= k; else if (Array.isArray(o[q])) o[q] = o[q].map((v) => v * k); }), pen = player.gun.penetration;
-  s(c.dims, ...Object.keys(c.dims)); s(c.turret, 'pivot'); s(c.gun, 'pivot', 'length'); for (const b of [c.hitbox.hull, c.hitbox.turret]) s(b, ...Object.keys(b));
+  s(c.dims, ...Object.keys(c.dims)); s(c.turret, 'pivot'); s(c.gun, 'pivot', 'length'); for (const b of [c.hitbox.hull, c.hitbox.turret, ...(c.hitbox.cupola ? [c.hitbox.cupola] : [])]) s(b, ...Object.keys(b));
   // pancíř a výdrž podle hráčova děla, aby byl souboj stejně těžký na začátku i na konci hry
   const a = (f, side, rear) => ({ front: Math.round(pen * f), side: Math.round(pen * side), rear: Math.round(pen * rear) });
   c.armor = { hull: a(1.5, 0.72, 0.4), turret: a(1.35, 0.78, 0.5) }; c.stats.hp = Math.round(player.gun.damage * (11 + 2.5 * allies) * G.hp); c.stats.mass = 150; c.stats.speed = 5.2; c.stats.reverse = 2.5; c.stats.accel = 1.5; c.stats.turnRate = 0.24;

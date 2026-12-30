@@ -11,10 +11,12 @@ import usa from './configs/usa.js';
 import britanie from './configs/britanie.js';
 import doplnky from './configs/doplnky.js';
 import { fitted } from './fit.js';
+import { CUPOLAS } from './configs/cupolas.js';
 import obri from './configs/obri.js';
 import premium from './configs/premium.js';
 
 export const TANKS = [vosa, rys, boure, kladivo, hradba, ...nemecko, ...sssr, ...usa, ...britanie, ...doplnky, ...obri, ...premium].map(fitted);
+for (const t of TANKS) if (CUPOLAS[t.id]) { const [node, x, y, z, w, h, l] = CUPOLAS[t.id]; t.hitbox.cupola = { node, x, y, z, w, h, l }; }
 /** Tanky z výzkumného stromu a prémiové tanky za zlaťáky */
 export const TREE = TANKS.filter((t) => !t.premium), PREMIUM = TANKS.filter((t) => t.premium);
 export const NATIONS = { cs: { name: 'Československo' }, de: { name: 'Německo' }, su: { name: 'SSSR' }, us: { name: 'USA' }, gb: { name: 'Británie' } };

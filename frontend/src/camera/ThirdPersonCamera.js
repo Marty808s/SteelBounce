@@ -37,7 +37,7 @@ export class ThirdPersonCamera {
   update(dt, sim, view, world) {
     this.gunner = !!sim.config.gun.arc;
     if (this.switched) { // přepnutí do zaměřovače a zpět nesmí posunout místo, na které se míří
-      this.switched = false; if (!this.gunner) { if (this.sniper) { view.gun.getWorldPosition(_p); _p.y += 0.32; } else { _p.copy(this.focus); _p.y += sim.config.dims.height + 1.35; } this.#keepAim(_p); }
+      this.switched = false; if (!this.gunner) { if (this.sniper) { view.gun.getWorldPosition(_p); } else { _p.copy(this.focus); _p.y += sim.config.dims.height + 1.35; } this.#keepAim(_p); }
     }
     this.dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     const cam = this.camera, dims = sim.config.dims, g = view.group.position;
@@ -51,8 +51,9 @@ export class ThirdPersonCamera {
       const T = this.target, l = world.field.playHalf; T.x = clamp(T.x, -l, l); T.z = clamp(T.z, -l, l); T.y = damp(T.y, world.field.heightAt(T.x, T.z), 8, dt);
       const back = this.height * 0.42; cam.position.set(T.x - Math.sin(this.yaw) * back, T.y + this.height, T.z - Math.cos(this.yaw) * back); this.dir.copy(T).sub(cam.position).normalize();
     } else if (this.sniper) {
-      view.gun.getWorldPosition(_p); _p.y += 0.32; cam.position.copy(_p); fov = FOVS[this.zoom];
-      const h = world.field.heightAt(_p.x, _p.z) + 0.8; if (cam.position.y < h) cam.position.y = h;
+      // přesně v ose děla: kdyby byla kamera výš, kruh by zblízka ujížděl od kříže
+      view.gun.getWorldPosition(_p); cam.position.copy(_p); fov = FOVS[this.zoom];
+      const h = world.field.heightAt(_p.x, _p.z) + 0.4; if (cam.position.y < h) cam.position.y = h;
     } else {
       _t.copy(this.focus); _t.y += dims.height + 1.35;
       _d.copy(this.dir).negate();
@@ -92,7 +93,7 @@ export class ThirdPersonCamera {
     }
     // za tankem není nic blíž než pár metrů: na předměty u hlavně se dělo prudce nesklápí
     if (near) t = near.t; else if (hit.type === 'object' && !this.under) t = Math.max(t, 16);
-    this.aimDist = t + skip; out.copy(_p).addScaledVector(this.dir, t); if (!this.sky) { (this.last ||= new THREE.Vector3()).copy(out); this.lastDist = this.aimDist; }
+    this.near = !!near && !this.under; this.aimDist = t + skip; out.copy(_p).addScaledVector(this.dir, t); if (!this.sky) { (this.last ||= new THREE.Vector3()).copy(out); this.lastDist = this.aimDist; }
     return out;
   }
 }

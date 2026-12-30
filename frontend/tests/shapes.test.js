@@ -45,3 +45,12 @@ test('server: bitvy na stejné mapě mají stejný terén, ale překážky každ
   for (let i = 0; i < 900; i++) for (const m of [A, B, C]) m.step(new Map([['p', { ...makeCommand(), throttle: 1, steer: 0.1 }]]));
   for (const m of [B, C]) assert.deepEqual(m.tanks.map((t) => t.pos.toArray()), A.tanks.map((t) => t.pos.toArray()));
 });
+
+test('velitelská věžička jde trefit na všech tancích, které ji mají, a otáčí se s věží', async () => {
+  const { TANKS } = await import('../src/tank/TankRegistry.js'), { CUPOLAS } = await import('../src/tank/configs/cupolas.js'), { TankSim } = await import('../src/tank/TankSim.js'), { Vector3 } = await import('three');
+  for (const cfg of TANKS.filter((t) => t.hitbox.cupola)) {
+    assert.ok(CUPOLAS[cfg.id]); const t = new TankSim('a', cfg, { team: 1 }), c = cfg.hitbox.cupola, y = c.y + c.h / 2 - 0.03; t.pos.set(0, 0, 0); if (y < cfg.hitbox.turret.y + cfg.hitbox.turret.h / 2 + 0.02 && c.node === 'turret') continue;
+    for (const turn of [0, 1.1]) { t.turretYaw = turn; const own = c.node === 'turret' ? turn : 0, x = c.x * Math.cos(own) + c.z * Math.sin(own), z = c.z * Math.cos(own) - c.x * Math.sin(own), pz = c.node === 'turret' ? cfg.turret.pivot[2] : 0;
+      const h = t.intersect(new Vector3(x, y, z + pz + 30), new Vector3(0, 0, -1), 60); assert.ok(h?.cupola, `${cfg.id} ${turn}`); assert.equal(h.armor, cfg.armor.turret.side); assert.ok(h.normal.z > 0.3, cfg.id); assert.equal(t.intersect(new Vector3(x, y + 0.2, z + pz + 30), new Vector3(0, 0, -1), 60), null); }
+  }
+});

@@ -225,7 +225,7 @@ export class Game {
     this.mapView.vegetation.flatten(m.tanks.filter((t) => t.alive && t.modules.track > 0).sort((x, y) => x.pos.distanceToSquared(cam.position) - y.pos.distanceToSquared(cam.position)).slice(0, 4).map((t) => { const l = t.config.dims.length * 0.42 + 2, w = t.brokenSide * t.config.dims.width * 0.4, s = Math.sin(t.yaw), c = Math.cos(t.yaw); return { x: t.pos.x - s * l + c * w, z: t.pos.z - c * l - s * w, r: 2.9 }; }));
     if (p.alive) this.audio.flyby(m.projectiles, dt, p.pos, p.id); this.life.update(dt, cam.position); if (!quiet) this.fx.veil(m.clouds, m.time, dt); this.fx.update(dt, cam.position, m.projectiles, a); this.focus ||= new THREE.Vector3(); this.focus.copy(this.rig.focus).addScaledVector(this.rig.dir, this.rig.sniper ? Math.min(this.rig.aimDist || 60, 140) : 28); this.focus.y = this.rig.focus.y; if (this.killcam) this.focus.copy(this.killcam.b); if (this.rig.sky) this.focus.copy(this.rig.target); this.mapView.update(dt, cam, this.focus); this.mapView.vegetation.setGrassVisible(!this.rig.sniper || this.rig.zoom < 2, !this.rig.sky);
     if (!quiet) this.hud.notice(this.session.offline ? tr('Spojení vypadlo, připojuji zpět') : this.watchT > 2.5 ? tr('Jste vyřazeni, váš tým ještě bojuje') : !this.input.active && !this.input.busy && this.state === 'play' ? tr('Klikněte, ať myš neuteče z okna') : '');
-    this.beacon?.update(dt, p.pos); if (!quiet) this.hud.update(dt, { cam, rig: this.rig, aim: { dist: this.rig.aimDist }, gun: this.gun, fps: this.settings.fps ? `${this.fps || 0} fps, ${this.drawn?.calls ?? 0} volání, ${Math.round((this.drawn?.triangles ?? 0) / 1000)} tis. trojúhelníků` : '' }); this.draw(this.scene);
+    this.beacon?.update(dt, p.pos); if (!quiet) this.hud.update(dt, { cam, rig: this.rig, aim: { dist: this.rig.aimDist }, gun: this.gun, fps: this.settings.fps ? `${this.fps || 0} fps` : '' }); this.draw(this.scene);
     if (this.xray?.on) { if (this.killcam) { this.xray.hide(); this.hud.xray(null); } else if (this.xray.update(dt)) this.xray.render(this.xrayBox); else this.hud.xray(null); } // rentgen zásahu přes hotový obraz
   }
   train(events) {
@@ -234,13 +234,14 @@ export class Game {
   }
   /** Kam skutečně míří hlaveň: balistická dráha + odhad průstřelu */
   traceGun(p) {
-    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.config.gun.arc; let sky = null, hitAny = false; g.chance = null; g.under = null;
+    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.config.gun.arc; let sky = null, pass = null, hitAny = false; const side = this.rig.near && !arc ? start.distanceTo(this.aim) : 0; g.chance = null; g.under = null;
     for (let i = 0; i < (arc ? 110 : 22); i++) {
       v.y -= p.shellGravity * dt * (i ? 1 : 0.5); const l = v.length() * dt; d.copy(v).normalize(); const h = m.world.collision.raycast(o, d, l, { trees: 'ignore', thin: 'ignore', step: 2 }); let t = h.type ? h.t : Infinity, hit = null; for (const k of m.tanks) { if (k === p || k.pos.distanceToSquared(o) > (l + 9) ** 2) continue; const q = k.intersect(o, d, Math.min(l, t)); if (q && q.t < t) { t = q.t; hit = { k, q }; } }
+      if (side && !pass) { const far = start.distanceTo(o), to = far + Math.min(l, t); if (to >= side && !(hit && to < side + 8)) pass = o.clone().addScaledVector(d, side - far); }
       if (t < Infinity) { hitAny = true; o.addScaledVector(d, t); if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; }
       const far = start.distanceTo(o); if (!sky && far + l >= 400) sky = o.clone().addScaledVector(d, 400 - far); // proti obloze se kruh kreslí ve 400 m, stejně jako míří dělo
       o.addScaledVector(d, l);
-    } if (!hitAny && !arc && sky) o.copy(sky); g.point.copy(o); g.dist = start.distanceTo(o);
+    } if (!hitAny && !arc && sky) o.copy(sky); if (pass) o.copy(pass); /* kříž je těsně vedle soupeře: kruh ukazuje, kudy střela proletí kolem něj, ne místo daleko za ním */ g.point.copy(o); g.dist = start.distanceTo(o);
   }
   events() {
     const m = this.match, me = m.playerId, fx = this.fx, au = this.audio, list = m.drain();

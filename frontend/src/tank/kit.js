@@ -128,7 +128,7 @@ export class Kit {
     });
   }
   cupola(node, x, y, z, r = 0.32, h = 0.2, n = 7) {
-    this.paint(node, at(cyl(r * 1.08, r, h, 'y', 24), x, y + h / 2, z));
+    this.paint(node, at(cyl(r * 1.08, r, h, 'y', 24), x, y + h / 2, z)); { const g = this.parts.get(`${node}|paint`)?.at(-1); if (g) { g.computeBoundingBox(); (this.cups ||= []).push({ node, box: g.boundingBox.clone() }); } } // z toho je zásahová plocha, viz tools/make-cupolas.mjs
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       this.metal(node, at(box(0.17, 0.075, 0.07), x + Math.sin(a) * r * 1.02, y + h * 0.62, z + Math.cos(a) * r * 1.02, 0, a / D), C.dark);

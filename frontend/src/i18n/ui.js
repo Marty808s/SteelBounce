@@ -373,6 +373,7 @@ export const UI = [
   ['Úkol splněn', 'Úloha splnená', 'Mission complete', 'Auftrag erfüllt', 'Zadanie wykonane'],
   ['{t} má novou úroveň {n}.', '{t} má novú úroveň {n}.', '{t} reached level {n}.', '{t} hat Stufe {n} erreicht.', '{t} osiąga poziom {n}.'],
   ['Skóre', 'Skóre', 'Score', 'Punkte', 'Wynik'],
+  ['skóre', 'skóre', 'score', 'Punkte', 'wynik'],
   ['Zničené tanky', 'Zničené tanky', 'Tanks destroyed', 'Zerstörte Panzer', 'Zniszczone czołgi'],
   ['Způsobené poškození', 'Spôsobené poškodenie', 'Damage dealt', 'Verursachter Schaden', 'Zadane obrażenia'],
   ['Výstřely a přesnost', 'Výstrely a presnosť', 'Shots and accuracy', 'Schüsse und Trefferquote', 'Strzały i celność'],
@@ -384,7 +385,6 @@ export const UI = [
   // bitva
   ['Vlastní', 'Vlastní', 'Allies', 'Eigene', 'Swoi'],
   ['Protivník', 'Protivník', 'Enemy', 'Gegner', 'Wróg'],
-  ['skóre', 'skóre', 'score', 'Punkte', 'wynik'],
   ['Oprava', 'Oprava', 'Repair', 'Reparatur', 'Naprawa'],
   ['Průbojná', 'Priebojná', 'Piercing', 'Panzergranate', 'Przeciwpancerny'],
   ['Tříštivá', 'Trieštivá', 'Explosive', 'Sprenggranate', 'Odłamkowy'],
