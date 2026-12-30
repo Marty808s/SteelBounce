@@ -93,10 +93,10 @@ export class ThirdPersonCamera {
    * Bod ve světě pod středem obrazovky, na který má dělo mířit. Kamera je výš než dělo, takže záleží i na vzdálenosti:
    * když je kříž na spatřeném protivníkovi nebo těsně u něj, bere se jeho vzdálenost, i kdyby byl napůl za překážkou nebo hrbolem.
    */
-  aimPoint(match, self, out, seen = null) {
+  aimPoint(match, self, out, seen = null, hidden = null) {
     const skip = this.sniper ? 0.5 : this.smoothDist * 0.95; _p.copy(this.camera.position).addScaledVector(this.dir, skip);
     const hit = match.world.collision.raycast(_p, this.dir, 700, { trees: 'ignore', thin: 'ignore', step: 1.2 }); let t = hit.t, near = null; this.under = null;
-    for (const o of match.tanks) { if (o === self) continue; const h = o.intersect(_p, this.dir, t); if (h && h.t < t) { t = h.t; this.under = o; } }
+    for (const o of match.tanks) { if (o === self || hidden?.(o)) continue; const h = o.intersect(_p, this.dir, t); if (h && h.t < t) { t = h.t; this.under = o; } }
     if (!hit.type && !this.under) t = 400;
     if (!this.sky && !this.under?.alive) for (const o of match.tanks) {
       if (!o.alive || o.team === self.team || (seen && !seen(o))) continue; const c = _t.copy(o.pos); c.y += o.config.dims.height * 0.55; c.sub(_p); const k = c.dot(this.dir); if (k < 6 || k > 700) continue;

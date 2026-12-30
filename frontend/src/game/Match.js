@@ -197,12 +197,12 @@ export class Match {
     dir.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
     // startujeme od čepu děla, aby hlaveň zabořená do zdi nestřílela skrz
     const start = t.gunPivot(new Vector3());
-    this.projectiles.push({ id: this.nextProjectile++, owner: t.id, team: t.team, pos: start, vel: dir.clone().multiplyScalar(t.shellSpeed * (g.arc ? 1 + this.rng.gauss() * 0.3 * t.dispersion : 1)), g: t.shellGravity, life: 14, born: this.time, muzzle: pos.clone(), shell: g.arc ? 0 : t.shell });
+    this.projectiles.push({ id: this.nextProjectile++, owner: t.id, team: t.team, pos: start, vel: dir.clone().multiplyScalar(t.shellSpeed * (t.lobs ? 1 + this.rng.gauss() * 0.3 * t.dispersion : 1)), g: t.shellGravity, life: 14, arc: t.lobs, born: this.time, muzzle: pos.clone(), shell: g.arc ? 0 : t.shell });
     const kick = Math.min(1.2, g.damage * 0.1 / t.config.stats.mass); t.shove(-dir.x * kick, -dir.z * kick); // zpětný ráz
     t.reload = g.reload;
     t.dispersion = Math.min(t.dispersion + g.dispersion * 3.5, g.dispersion * 7);
     t.stats.shots++; t.firedAt = this.time;
-    this.events.push({ type: 'shot', id: t.id, pos, dir: dir.clone() });
+    this.events.push({ type: 'shot', id: t.id, pos, dir: dir.clone(), v: Math.round(t.shellSpeed), g: t.shellGravity, arc: t.lobs });
   }
 
   #stepProjectiles(dt) {
@@ -236,7 +236,7 @@ export class Match {
   #impact(p, b, dir) {
     const ev = { type: 'impact', kind: b.kind, pos: p.pos.clone(), normal: { x: b.normal.x, y: b.normal.y, z: b.normal.z }, dir: dir.clone(), shooter: p.owner, shell: p.shell || 0 };
     const shooter = this.byId.get(p.owner);
-    const S = SHELLS[p.shell || 0], he = S.id === 'he';
+    const S = SHELLS[p.shell || 0], he = S.id === 'he', soft = he || !!shooter.config.gun.splash; // dělostřelecký granát taky vybuchne na povrchu
     if (b.kind === 'object') this.#damageObject(b.collider, shooter.config.gun.damage * S.object, dir, shooter);
     if (b.kind === 'tank') {
       const t = b.tank, g = shooter.config.gun, jolt = Math.min(1, g.damage * 0.06 / t.config.stats.mass); t.shove(dir.x * jolt, dir.z * jolt, p.pos);
@@ -247,11 +247,11 @@ export class Match {
         const pen = g.penetration * S.pen * this.rng.range(0.85, 1.15);
         const friendly = t.team === shooter.team;
         // pro záběr po zničení: odkud střela přišla a co prorazila
-        this.shot = { by: shooter.id, from: p.muzzle?.clone() || p.pos.clone(), pos: p.pos.clone(), zone: b.h.zone, face: b.h.face, armor: Math.round(b.h.armor), effective: Math.round(effective), pen: Math.round(g.penetration * S.pen), shell: S.id, arc: !!g.arc };
+        this.shot = { by: shooter.id, from: p.muzzle?.clone() || p.pos.clone(), pos: p.pos.clone(), zone: b.h.zone, face: b.h.face, armor: Math.round(b.h.armor), effective: Math.round(effective), pen: Math.round(g.penetration * S.pen), shell: S.id, arc: !!p.arc };
         shooter.stats.hits++;
         t.lastHitBy = shooter.id; t.lastHitTime = this.time; t.lastHitDir = Math.atan2(-dir.x, -dir.z);
-        if (!he && b.h.cos < 0.36 && g.penetration < b.h.armor * 3) ev.result = 'ricochet';
-        else if (pen < effective && he) { // tříštivá vybuchne na povrchu; tlustý pancíř ji pohltí
+        if (!soft && b.h.cos < 0.36 && g.penetration < b.h.armor * 3) ev.result = 'ricochet';
+        else if (pen < effective && soft) { // tříštivá vybuchne na povrchu; tlustý pancíř ji pohltí
           ev.result = 'he';
           ev.damage = friendly ? 0 : this.#hurt(t, shooter, g.damage * 0.4 * Math.min(1, 60 / (b.h.armor + 15)));
         } else if (pen < effective) ev.result = 'bounce';
@@ -324,7 +324,7 @@ export class Match {
     for (const t of this.tanks) {
       if (!t.alive || t === direct || t.team === shooter.team) continue;
       const d = Math.max(0, t.pos.distanceTo(p.pos) - t.config.dims.length * 0.35); if (d >= radius) continue;
-      const k = (1 - d / radius) * 0.62 * Math.min(1, 60 / (t.config.armor.hull.side + 15));
+      const k = (1 - d / radius) * 0.75 * Math.min(1, 60 / (t.config.armor.hull.side + 15));
       const dmg = this.#hurt(t, shooter, shooter.config.gun.damage * k); if (!dmg) continue;
       if (t.alive && this.rng() < 0.3 * k) this.#knock(t, shooter, 'track', this.rng() < 0.5 ? 1 : -1);
       shooter.stats.hits++; t.lastHitBy = shooter.id; t.lastHitTime = this.time; t.lastHitDir = Math.atan2(p.pos.x - t.pos.x, p.pos.z - t.pos.z);

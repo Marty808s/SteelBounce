@@ -12,7 +12,7 @@ import { collapseObject } from '../environment/objectDefs.js';
 import { makeCommand } from '../tank/TankSim.js';
 
 /** Změnilo se něco, co hráč hned pocítí? */
-const pressing = (a, b) => !b || a.throttle !== b.throttle || Math.abs(a.steer - b.steer) > 0.02 || a.brake !== b.brake || a.fire !== b.fire || a.shell !== b.shell;
+const pressing = (a, b) => !b || a.throttle !== b.throttle || Math.abs(a.steer - b.steer) > 0.02 || a.brake !== b.brake || a.fire !== b.fire || a.shell !== b.shell || !!a.flat !== !!b.flat;
 
 export class LocalSession {
   constructor(options) {
@@ -76,7 +76,7 @@ export class OnlineSession {
   #send(cmd) {
     const seq = this.sync.sent_(cmd);
     this.room.send('cmd', {
-      seq, throttle: cmd.throttle, steer: cmd.steer, brake: cmd.brake, fire: cmd.fire || !!this.once.fire, repair: cmd.repair || !!this.once.repair, smoke: cmd.smoke || !!this.once.smoke, shell: cmd.shell,
+      seq, throttle: cmd.throttle, steer: cmd.steer, brake: cmd.brake, fire: cmd.fire || !!this.once.fire, repair: cmd.repair || !!this.once.repair, smoke: cmd.smoke || !!this.once.smoke, shell: cmd.shell, flat: !!cmd.flat,
       aim: cmd.aim ? { x: cmd.aim.x, y: cmd.aim.y, z: cmd.aim.z } : null,
     });
     this.once = {};

@@ -1,4 +1,5 @@
 // Bojový HUD: stav tanku, zaměřovač, minimapa, hlášení, značky nad tanky.
+import { smoked } from '../game/smoke.js';
 import { sees, coverOf, spotRange, veiled } from '../game/spotting.js';
 import * as THREE from 'three';
 import { tr, inline } from '../i18n.js';
@@ -164,7 +165,8 @@ export class Hud {
     if (!me.alive) return; if (M.tanks.some((t) => t.alive && t.team !== me.team && (M.botOf(t) ? M.botOf(t).canSee(me) : sees(t, me, M)))) { if (M.time - this.seenAt > 5) this.el.eye.dataset.new = this.seenN = (this.seenN || 0) ^ 1; this.seenAt = M.time; }
     const a = me.yaw + me.turretYaw, ux = Math.sin(a), uz = Math.cos(a), E = this.el.eye, st = M.time - this.seenAt < 5 ? 'seen' : coverOf(me, M.world, ux, uz) > 0.7 || veiled(me, M, ux, uz) ? 'hid' : ''; this.#text('eye b', veiled(me, M, ux, uz) ? 15 : Math.round(spotRange(me, M, ux, uz) / 5) * 5); if (E.dataset.st !== st) E.dataset.st = st;
   }
-  isSpotted(t) { return this.match.time - (this.spotted.get(t.id) ?? -99) < 5; }
+  /** Odhalený soupeř zůstane označený 5 vteřin, ale za kouřem značka zmizí skoro hned */
+  isSpotted(t) { const M = this.match, age = M.time - (this.spotted.get(t.id) ?? -99); return age < 5 && (age < 0.9 || !M.clouds?.length || !M.player || !smoked(M.clouds, M.time, M.player.pos, t.pos)); }
 
   #reticle(cam, rig, aim, gun, p) {
     const g = this.rg, cx = this.w / 2, cy = this.h / 2; g.clearRect(0, 0, this.w, this.h); if (!p.alive) return;
@@ -185,7 +187,7 @@ export class Hud {
     // nabíjení
     const rl = p.reload / p.config.gun.reload, R = Math.max(rr + 9, 26); if (rl > 0) { g.lineWidth = 5; g.strokeStyle = 'rgba(12,14,10,.5)'; g.beginPath(); g.arc(gx, gy, R, 0, 7); g.stroke(); g.lineWidth = 3; g.strokeStyle = '#f0c040'; g.beginPath(); g.arc(gx, gy, R, -Math.PI / 2, -Math.PI / 2 + (1 - rl) * Math.PI * 2); g.stroke(); }
     const text = (s, x, y, c, al) => { g.textAlign = al; g.font = '650 19px "Sofia Sans Extra Condensed Variable"'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(12,14,10,.65)'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
-    text(rl > 0 ? `${p.reload.toFixed(1)} s` : tr('Nabito'), cx + 54, cy + 40, rl > 0 ? '#f0c040' : '#b8d98f', 'left'); text(p.config.gun.arc ? tr('{d} m, let {n} s', { d: Math.round(p.pos.distanceTo(gun.point)), n: (p.flight || 0).toFixed(1) }) : `${Math.round(aim.dist)} m`, cx - 54, cy + 40, '#f2eedd', 'right');
+    text(rl > 0 ? `${p.reload.toFixed(1)} s` : tr('Nabito'), cx + 54, cy + 40, rl > 0 ? '#f0c040' : '#b8d98f', 'left'); text(p.lobs ? tr('{d} m, let {n} s', { d: Math.round(p.pos.distanceTo(gun.point)), n: (p.flight || 0).toFixed(1) }) : `${Math.round(aim.dist)} m`, cx - 54, cy + 40, '#f2eedd', 'right');
   }
   #marks(cam, p) {
     for (const t of this.match.tanks) {

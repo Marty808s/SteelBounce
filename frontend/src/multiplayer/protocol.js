@@ -4,8 +4,8 @@ import { Vector3, Quaternion } from 'three';
 const r = (v, k = 1000) => Math.round(v * k) / k;
 
 /** Povel hráče -> síť */
-export const encodeCommand = (tick, c) => [tick, r(c.throttle, 100), r(c.steer, 100), c.aim ? [r(c.aim.x, 100), r(c.aim.y, 100), r(c.aim.z, 100)] : 0, (c.fire ? 1 : 0) | (c.brake ? 2 : 0) | (c.repair ? 4 : 0) | (c.shell ? 8 : 0) | (c.smoke ? 16 : 0)];
-export const decodeCommand = ([tick, throttle, steer, a, f]) => ({ tick, cmd: { throttle, steer, aim: a ? { x: a[0], y: a[1], z: a[2] } : null, fire: !!(f & 1), brake: !!(f & 2), repair: !!(f & 4), smoke: !!(f & 16), shell: f & 8 ? 1 : 0 } });
+export const encodeCommand = (tick, c) => [tick, r(c.throttle, 100), r(c.steer, 100), c.aim ? [r(c.aim.x, 100), r(c.aim.y, 100), r(c.aim.z, 100)] : 0, (c.fire ? 1 : 0) | (c.brake ? 2 : 0) | (c.repair ? 4 : 0) | (c.shell ? 8 : 0) | (c.smoke ? 16 : 0) | (c.flat ? 32 : 0)];
+export const decodeCommand = ([tick, throttle, steer, a, f]) => ({ tick, cmd: { throttle, steer, aim: a ? { x: a[0], y: a[1], z: a[2] } : null, fire: !!(f & 1), brake: !!(f & 2), repair: !!(f & 4), smoke: !!(f & 16), flat: !!(f & 32), shell: f & 8 ? 1 : 0 } });
 
 /** Úplný snímek zápasu (server -> klienti) */
 export function encodeSnapshot(match) {

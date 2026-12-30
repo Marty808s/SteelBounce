@@ -132,7 +132,7 @@ export class OnlineSync {
     for (const e of list) {
       if (e.type === 'shot') {
         const t = m.byId.get(e.id); if (!t) continue; if (t === m.player && t.alive) { t.muzzle(e.pos); t.dispersion = Math.min(t.dispersion + t.config.gun.dispersion * 3.5, t.config.gun.dispersion * 7); }
-        P.push({ id: `${e.id}-${m.time}`, owner: e.id, pos: e.pos.clone(), muzzle: e.pos.clone(), vel: new Vector3().copy(e.dir).multiplyScalar(t.shellSpeed), g: t.shellGravity, life: t.config.gun.arc ? 14 : 4 });
+        P.push({ id: `${e.id}-${m.time}`, owner: e.id, pos: e.pos.clone(), muzzle: e.pos.clone(), vel: new Vector3().copy(e.dir).multiplyScalar(e.v || t.shellSpeed), g: e.g ?? t.shellGravity, life: e.arc ? 14 : 4 });
       } else if (e.type === 'impact') { const i = P.findIndex((p) => p.owner === e.shooter); if (i >= 0) P.splice(i, 1); }
     }
     m.projectiles = P.filter((p) => p.life > 0);

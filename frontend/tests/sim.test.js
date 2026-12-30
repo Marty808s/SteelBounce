@@ -131,7 +131,7 @@ test('multiplayer: snímek a povel přežijí serializaci', () => {
   for (let i = 0; i < 300; i++) a.step(new Map([['player', { ...makeCommand(), throttle: 1 }]]));
   applySnapshot(b, JSON.parse(JSON.stringify(encodeSnapshot(a))));
   a.tanks.forEach((t, i) => assert.ok(t.pos.distanceTo(b.tanks[i].pos) < 0.01));
-  const c = { throttle: 1, steer: -0.5, brake: false, aim: { x: 1, y: 2, z: 3 }, fire: true, repair: false, shell: 1, smoke: true };
+  const c = { throttle: 1, steer: -0.5, brake: false, aim: { x: 1, y: 2, z: 3 }, fire: true, repair: false, shell: 1, smoke: true, flat: true };
   assert.deepEqual(decodeCommand(JSON.parse(JSON.stringify(encodeCommand(7, c)))), { tick: 7, cmd: c });
 });
 test('led na jezeře: tank po něm jede, ale hůř brzdí', () => {

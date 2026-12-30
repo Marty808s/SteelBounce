@@ -12,7 +12,7 @@ const _q = new Quaternion(), _qt = new Quaternion(), _qp = new Quaternion(), _m 
 const Y = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0);
 
 /** Prázdný povel. Stejná struktura se bude posílat po síti. */
-export const makeCommand = () => ({ throttle: 0, steer: 0, brake: false, aim: null, fire: false, repair: false, smoke: false, shell: 0 });
+export const makeCommand = () => ({ throttle: 0, steer: 0, brake: false, aim: null, fire: false, repair: false, smoke: false, shell: 0, flat: false });
 
 /** Části, které může zásah vyřadit: doba opravy posádkou v sekundách a odolnost po opravě */
 export const MODULES = { track: { name: 'Pás', fix: 20 }, engine: { name: 'Motor', fix: 30 }, gun: { name: 'Dělo', fix: 30 } };
@@ -288,9 +288,10 @@ export class TankSim {
     const dx = cmd.aim.x - p.x, dy = cmd.aim.y - p.y, dz = cmd.aim.z - p.z;
     const d = Math.max(3, Math.hypot(dx, dz));
     // balistika: nízký oblouk, který dopadne na zadaný bod
-    const v2 = g.velocity * g.velocity, G = GRAVITY;
+    const speed = g.arc ? g.direct : g.velocity, v2 = speed * speed, G = GRAVITY;
     let tan;
-    if (g.arc) { // dělostřelectvo: pevný úhel, dostřel řídí velikost náplně
+    this.flat = !!g.arc && !!cmd.flat;
+    if (g.arc && !this.flat) { // dělostřelectvo: pevný úhel, dostřel řídí velikost náplně
       tan = Math.tan(g.arc); const dd = clamp(d, 45, g.maxRange), k = Math.max(dd * tan - dy, 4);
       this.charge = Math.sqrt(g.gravity * dd * dd * (1 + tan * tan) / (2 * k)); this.flight = dd / (this.charge * Math.cos(g.arc));
     } else { const disc = v2 * v2 - G * (G * d * d + 2 * dy * v2); tan = disc > 0 ? (v2 - Math.sqrt(disc)) / (G * d) : 1; }
@@ -305,8 +306,10 @@ export class TankSim {
     this.aimError = Math.hypot(wrapAngle(wantYaw - this.turretYaw), wantPitch - this.gunPitch);
   }
 
-  get shellSpeed() { return this.config.gun.arc ? this.charge || 60 : this.config.gun.velocity; }
-  get shellGravity() { return this.config.gun.gravity || GRAVITY; }
+  /** Střílí právě obloukem? Dělostřelectvo umí obojí: shora obloukem, z běžného pohledu rovně. */
+  get lobs() { return !!this.config.gun.arc && !this.flat; }
+  get shellSpeed() { const g = this.config.gun; return this.lobs ? this.charge || 60 : g.arc ? g.direct : g.velocity; }
+  get shellGravity() { return this.lobs ? this.config.gun.gravity : GRAVITY; }
   /** Voda sahá nad korbu až k věži: motor nemá vzduch a nejde střílet */
   get sunk() { return this.inWater > this.config.turret.pivot[1] + 0.3; }
   canFire() { return this.alive && this.reload <= 0 && !this.sunk; }
@@ -350,10 +353,13 @@ export class TankSim {
     const td = new Vector3().copy(ld).applyQuaternion(qi);
     test(h.turret, 0, h.turret.z || 0, to, td, ar.turret, 'turret');
     // velitelská věžička: co je na tanku vidět, jde i trefit; pancíř má jako bok věže
+    // Je malá a kulatá: o kousek větší, než vypadá, a střela se o ni nesklouzne. Rána, která by se těsně před ní svezla po střeše, do ní narazí.
     const c = h.cupola, was = best;
     if (c) {
-      const own = c.node === 'turret'; test(c, c.x, c.z, own ? to : lo, own ? td : ld, ar.turret, 'turret');
-      if (best !== was) { best.face = 'side'; best.armor = ar.turret.side; best.turret = own; best.cupola = true; }
+      const own = c.node === 'turret', roof = best?.face === 'top' && best.cos < 0.36 ? best : null; if (roof) best = null;
+      test({ w: c.w + 0.2, h: c.h + 0.25, l: c.l + 0.2, y: c.y - 0.065 }, c.x, c.z, own ? to : lo, own ? td : ld, ar.turret, 'turret');
+      if (roof && (!best || best.t - roof.t > 1.6)) best = roof;
+      else if (best && best !== was) { best.face = 'side'; best.armor = ar.turret.side; best.cos = Math.max(best.cos, 0.8); best.turret = own; best.cupola = true; }
     }
     if (best) {
       if (best.turret) best.normal.applyAxisAngle(Y, this.turretYaw);

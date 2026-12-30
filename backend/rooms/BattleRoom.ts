@@ -45,6 +45,7 @@ type CommandMessage = {
   repair?: boolean;
   smoke?: boolean;
   shell?: number;
+  flat?: boolean;
   aim?: { x: number; y: number; z: number } | null;
 };
 
@@ -195,6 +196,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       cmd.repair = !!message?.repair;
       cmd.smoke = !!message?.smoke;
       cmd.shell = message?.shell ? 1 : 0;
+      cmd.flat = !!message?.flat;
       if (message?.aim) cmd.aim = new Vector3(Number(message.aim.x) || 0, Number(message.aim.y) || 0, Number(message.aim.z) || 0);
       // stisk, podle kterého server ještě nepočítal, se novějším povelem nesmí ztratit
       const waiting = this.acks.get(client.sessionId)?.age === 0 ? this.commands.get(client.sessionId) : null;

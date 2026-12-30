@@ -48,10 +48,24 @@ export class AIController {
   }
 
   /** Má tank jít k základně? Obsazující vždy, ostatní když ji zabírá soupeř. */
+  /** Bere nám soupeř základnu? */
+  get raid() { const b = this.match.base; return !!b && b.points > 4 && b.owner >= 0 && b.owner !== this.tank.team; }
+  /** Zbyl z týmu poslední (nebo je dlouho klid)? Přestane se schovávat a jde soupeře hledat */
+  #restless() {
+    const m = this.match, t = this.tank; if (this.role === 'guard' || this.role === 'convoy' || m.time < 30 || this.target) return false;
+    let pals = 0; for (const o of m.tanks) if (o.alive && o.team === t.team) pals++;
+    return m.time - Math.max(this.contact || 0, t.lastHitTime || 0) > (pals <= 1 ? 12 : pals === 2 ? 30 : 75);
+  }
+  /** Přibližně tuší, kde soupeř je, a jede tam */
+  #search() {
+    if (this.repath > 0 || (this.goal && this.stateTime < 20)) return; const t = this.tank, m = this.match; let foe = null, s = Infinity;
+    for (const o of m.tanks) if (o.alive && o.team !== t.team) { const d = o.pos.distanceToSquared(t.pos); if (d < s) { s = d; foe = o; } } if (!foe) return;
+    const k = Math.min(38, Math.sqrt(s) * 0.3), p = { x: foe.pos.x + this.rng.gauss() * k, z: foe.pos.z + this.rng.gauss() * k }; this.stateTime = 0; this.#go(p.x, p.z); if (!this.goal) this.#go(foe.pos.x, foe.pos.z);
+  }
   #wantsBase() {
-    const b = this.match.base; if (!b || this.gunner || this.match.time < 15) return false;
+    const b = this.match.base; if (!b || this.gunner || this.match.time < 15) return false; if (this.raid && (this.role !== 'guard' || b.points > 35)) return true;
     if (this.role === 'guard' || (this.role === 'ambush' && !this.capper)) return false;
-    return this.capper || (this.role === 'assault' && this.match.time > 60) || (b.points > 12 && b.owner !== this.tank.team);
+    return this.capper || (this.role === 'assault' && this.match.time > 60);
   }
   update(dt) {
     this.think -= dt; this.repath -= dt; this.stateTime += dt;
@@ -77,6 +91,7 @@ export class AIController {
 
   /** Dělostřelectvo střílí i na cíle, které hlásí spojenci. */
   #reported(t) {
+    if (this.raid && this.match.base.inside(t)) return true; // kdo obsazuje, o tom celý tým ví
     if (this.match.bots.some((b) => b !== this && b.tank.alive && b.tank.team === this.tank.team && b.target === t)) return true;
     return this.match.tanks.some((h) => h.isHuman && h.alive && h.team === this.tank.team && h.pos.distanceTo(t.pos) < 90);
   }
@@ -89,10 +104,11 @@ export class AIController {
       const score = d * (t === this.target ? 0.75 : 1) * (0.6 + 0.4 * t.hp / t.maxHp) * (pals ? 0.6 : 1) * (want ? 0.2 : 1);
       if (score < bs && (this.canSee(t) || (this.gunner && this.#reported(t)))) { best = t; bs = score; }
     }
-    if (best !== this.target) this.seenFor = 0;
+    if (!best) this.rush = this.vain = false; if (best !== this.target) this.seenFor = best && this.target?.alive ? this.diff.reaction * 0.5 : 0; // z cíle na cíl přejde rychleji
     this.target = best;
     // tříštivá se vyplatí jen na slabý pancíř
     if (best && this.tank.reload > 0.3) this.cmd.shell = this.tank.config.gun.penetration * 0.32 > Math.max(best.config.armor.hull.front, best.config.armor.turret.front) * 1.25 ? 1 : 0;
+    if (best) this.contact = this.match.time;
     if (best) this.memory = { x: best.pos.x, z: best.pos.z, time: this.match.time };
     // zásah prozradí směr střelce
     const hitter = this.tank.lastHitBy && this.match.byId.get(this.tank.lastHitBy);
@@ -153,16 +169,19 @@ export class AIController {
     if (this.role === 'convoy') { this.state = 'convoy'; if (!this.goal && this.repath <= 0 && this.route?.length) { const w = this.route[0]; if (Math.hypot(w.x - t.pos.x, w.z - t.pos.z) < 13) this.route.shift(); if (this.route.length) this.#go(this.route[0].x, this.route[0].z); } return; }
     if (this.#follow()) return; if (this.state === 'order') this.#set('patrol');
     if (this.ward && !this.target && this.#escort()) return;
-    if (this.role === 'ambush' && !this.gunner && !this.capper && this.#ambush()) return;
+    if (this.role === 'ambush' && !this.gunner && !this.capper && !this.raid && !this.#restless() && this.#ambush()) return;
     if (this.target) {
-      const lowHp = t.hp < t.maxHp * 0.35, reloading = t.reload > t.config.gun.reload * 0.55;
+      // Kryje se jen při nabíjení a jen dokud má kam. S nabitým dělem, na dostřel ruky nebo zaklíněný bojuje, ústup by mu jen nastavil záda.
+      const rush = this.rush = this.raid && !this.gunner && this.role !== 'guard' && this.match.base.points > 30 && !this.match.base.inside(t); // základna padá: musí do kruhu, i kdyby po něm stříleli
+      if (t.stats.damage !== this.dealt) { this.dealt = t.stats.damage; this.vainFrom = t.stats.shots; } const vain = !this.gunner && t.stats.shots - this.vainFrom >= 3; // tři rány bez užitku: pancíř zepředu neprorazí, musí na bok
+      const lowHp = t.hp < t.maxHp * 0.35, reloading = t.reload > Math.max(2.5, t.config.gun.reload * 0.55), trapped = rush || this.target.pos.distanceTo(t.pos) < 32 || this.stuck > 0 || t.modules.track > 0;
       if (this.state === 'cover') {
-        if (this.stateTime > 9 || (!lowHp && t.reload < 0.6 && this.stateTime > 1.5)) this.#set('attack');
-      } else if ((lowHp || (reloading && !this.fixed)) && this.stateTime > 2.5 && this.rng() < this.diff.cover * 0.3 * R.cover) {
+        if (trapped || this.stateTime > 9 || (t.reload < 0.8 && this.stateTime > 1)) this.#set('attack');
+      } else if (!trapped && reloading && (lowHp || !this.fixed) && this.stateTime > 2.5 && this.rng() < this.diff.cover * 0.3 * R.cover) {
         const spot = this.#findCover();
         if (spot) { this.#set('cover'); this.#go(spot.x, spot.z); return; }
       }
-      if (this.state !== 'cover') this.#set('attack');
+      if (this.state !== 'cover') this.#set('attack'); this.vain = vain;
     } else if (this.state === 'cover' && this.stateTime < 6) { /* čekáme v krytu */
     } else if (this.#wantsBase()) { if (this.memory && this.match.time - this.memory.time > 25) this.memory = null; this.#set('base');
     } else if (!this.gunner && this.memory && this.match.time - this.memory.time < 25) this.#set('hunt');
@@ -170,29 +189,33 @@ export class AIController {
 
     if (this.state === 'attack') {
       const d = this.target.pos.distanceTo(t.pos), want = t.config.ai.range * (this.gunner ? 1 : R.range), home = this.role === 'guard' && this.post;
+      const ready = t.reload < 0.8 && !(this.shut > 1.2) && !this.vain && !this.rush; // má nabito a volnou ránu: napřed vystřelí, objíždět začne při nabíjení
       if (this.repath <= 0 && !(this.capper && this.match.base.inside(t))) {
         if (home && Math.hypot(home.x - t.pos.x, home.z - t.pos.z) > home.r) this.#go(home.x, home.z); // hlídač se nenechá odlákat
         else if (this.role === 'boss' && this.shut > 2.5 && d > 15) { this.shut = 0; this.#go(this.target.pos.x, this.target.pos.z); }
         else if (d > want * 1.25) { if (!home) this.#go(this.target.pos.x, this.target.pos.z); }
-        else if (this.role === 'flank' && !this.gunner && !this.fixed && this.match.time > this.nextFlank) { const p = this.#sideOf(this.target, clamp(d, 22, want)); this.nextFlank = this.match.time + 4 + this.rng() * 4; this.#go(p.x, p.z); }
-        else if (!this.goal && !this.gunner && this.role !== 'boss' && this.rng() < (this.fixed ? 0.01 : 0.12)) {
+        else if (this.rush) this.#go(this.match.base.x, this.match.base.z);
+        else if ((this.role === 'flank' || (this.vain && this.role !== 'boss')) && !this.gunner && !this.fixed && !ready && this.match.time > this.nextFlank) { const p = this.#sideOf(this.target, clamp(d, 22, want)); this.nextFlank = this.match.time + 4 + this.rng() * 4; this.#go(p.x, p.z); }
+        else if (!this.goal && !this.gunner && !ready && this.role !== 'boss' && this.rng() < (this.fixed && !(this.shut > 1.2) ? 0.01 : 0.12)) {
           // obchvat: bod na kružnici kolem cíle
           const a = Math.atan2(t.pos.x - this.target.pos.x, t.pos.z - this.target.pos.z) + (this.rng() < 0.5 ? -1 : 1) * this.rng.range(0.4, 0.9);
-          const r = clamp(d, want * 0.6, want);
+          const r = clamp(d, 12, want); // neodjíždí od soupeře, krouží v dálce, ve které je
           this.#go(this.target.pos.x + Math.sin(a) * r, this.target.pos.z + Math.cos(a) * r);
         }
       }
-      if (d < want * 1.1 && this.pathKind === 'chase') { this.path = []; this.goal = null; }
+      if ((d < want * 1.1 && this.pathKind === 'chase' && !this.rush) || ((this.fixed || t.config.ai.stopToShoot) && ready && d < want * 1.25 && this.role !== 'boss')) { this.path = []; this.goal = null; } // s nabitým dělem zastaví a natočí se k soupeři
       this.pathKind = d > want * 1.25 ? 'chase' : 'flank';
     } else if (this.state === 'base') {
       const b = this.match.base, a = this.err.x * 9; // každý má v kruhu svoje místo
       if (!this.goal && this.repath <= 0 && Math.hypot(b.x - t.pos.x, b.z - t.pos.z) > b.r * 0.6) this.#go(b.x + Math.sin(a) * b.r * 0.35, b.z + Math.cos(a) * b.r * 0.35);
+    } else if (this.state === 'hunt' && this.#screened()) { this.path = []; this.goal = null; // schovaný ve vlastním kouři: stojí, nabíjí a pálí naslepo, místo aby z něj vyjel
     } else if (this.state === 'hunt' && !this.goal) {
       if (Math.hypot(this.memory.x - t.pos.x, this.memory.z - t.pos.z) < 14) this.memory = null;
       else if (this.role !== 'boss' && this.#fogged()) { // kouř objede ze strany, místo aby do něj vjel
         const a = Math.atan2(t.pos.x - this.memory.x, t.pos.z - this.memory.z) + this.side * 1.25, r = Math.min(34, Math.hypot(t.pos.x - this.memory.x, t.pos.z - this.memory.z)); this.#go(this.memory.x + Math.sin(a) * r, this.memory.z + Math.cos(a) * r);
         if (!this.goal) this.#go(this.memory.x, this.memory.z);
       } else this.#go(this.memory.x, this.memory.z);
+    } else if (this.state === 'patrol' && this.#restless()) { this.#search();
     } else if (this.state === 'patrol' && this.role === 'guard' && this.post) {
       const p = this.post; if (!this.goal && this.repath <= 0 && (Math.hypot(p.x - t.pos.x, p.z - t.pos.z) > p.r || this.rng() < 0.03)) { const a = this.rng() * 6.283, r = p.r * 0.7 * Math.sqrt(this.rng()); this.#go(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r); }
     } else if (this.state === 'patrol' && this.role === 'flank' && !this.gunner && !this.goal && (this.wing ||= this.#findWing()).length) {
@@ -215,6 +238,7 @@ export class AIController {
   #ambush() {
     const t = this.tank, m = this.match, hot = m.time - t.lastHitTime < 4;
     if (this.lurk && (t.stats.shots - this.shots0 >= 3 || (hot && this.lurk.here && !this.target) || (this.lurk.here && m.time - this.lurk.since > 75))) { this.lurk = null; if (this.rng() < 0.4 && !this.fixed) this.push = m.time + 25; } // prozrazený nebo znuděný se přesune
+    if (this.target && this.target.pos.distanceTo(t.pos) < 55) { this.lurk = null; this.hush = false; this.push = m.time + 15; } // soupeř je u něj: konec schovávání
     if (this.push > m.time) return false; // občas změní plán a jde do útoku
     if (!this.lurk) { const p = this.#findLurk(); if (!p) return false; this.lurk = { ...p, here: false, since: m.time }; this.shots0 = t.stats.shots; this.#set('lurk'); this.#go(p.x, p.z); if (!this.goal) { this.lurk = null; this.push = m.time + 20; return false; } }
     this.state = 'lurk';
@@ -228,7 +252,7 @@ export class AIController {
   #findCover() {
     const me = this.tank.pos, foe = this.target.pos, nav = this.match.world.nav;
     let best = null, bs = Infinity;
-    this.match.world.collision.query(me.x, me.z, 45, (c) => {
+    this.match.world.collision.query(me.x, me.z, 30, (c) => {
       if (c.tree || c.breakable || c.bound < 1.6 || c.y1 - c.y0 < 1.6) return;
       const dx = c.x - foe.x, dz = c.z - foe.z, l = Math.hypot(dx, dz);
       if (l < 15) return;
@@ -291,14 +315,26 @@ export class AIController {
       const rel = wrapAngle(Math.atan2(dx, dz) - want);
       if (Math.abs(rel) < 0.9) want -= Math.sign(rel || 1) * (0.9 - Math.abs(rel)) * (1.3 - d / 13);
     }
-    const diff = wrapAngle(want - t.yaw);
+    let diff = wrapAngle(want - t.yaw);
+    if (this.target && Math.abs(diff) > 1.75 && (this.state === 'cover' || this.target.pos.distanceTo(t.pos) < 60)) { // před soupeřem couvá čelem k němu, neotáčí se zády
+      diff = wrapAngle(diff + Math.PI); c.steer = clamp(diff * 2.2, -1, 1); c.throttle = -clamp(Math.cos(diff) * 1.1, 0.2, 1); if (this.#steady()) c.throttle *= 0.15; return;
+    }
     c.steer = clamp(diff * 2.2, -1, 1);
     c.throttle = Math.abs(diff) > 1.1 ? 0 : clamp(Math.cos(diff) * 1.1, 0.2, 1);
     // zastav před výstřelem, je-li vše připraveno
-    if (this.target && this.state === 'attack' && t.reload < 0.5 && this.seenFor > this.diff.reaction * 0.6 && t.config.ai.stopToShoot) c.throttle *= 0.15;
+    if (this.#steady()) c.throttle *= t.config.ai.stopToShoot ? 0.15 : 0.45;
   }
+  /** Má nabito, cíl na mušce a volnou ránu? Pak zpomalí, ať může přesně vystřelit */
+  #steady() { return !!this.target && (this.state === 'attack' || this.state === 'cover') && this.tank.reload < 0.5 && this.seenFor > this.diff.reaction * 0.6 && !(this.shut > 1.2) && !this.rush && this.target.pos.distanceTo(this.tank.pos) < this.tank.config.ai.range * 1.3; }
 
   // ---------- míření ----------
+  /** Dělostřelectvo: má soupeře blízko a volnou dráhu? Pak střílí rovně jako tank */
+  #straight(d) {
+    if (d < 45) return true; if (d > 110) return false; const m = this.match; if (m.time < (this.lookAt || 0)) return !!this.level; this.lookAt = m.time + 0.7;
+    const o = this.tank.gunPivot(_o); _d.copy(this.target.pos); _d.y += 1.3; _d.sub(o).normalize(); return (this.level = !m.world.collision.raycast(o, _d, d - 5, { trees: 'ignore', step: 2 }).type);
+  }
+  /** Stojí poraněný těsně za vlastní clonou? */
+  #screened() { const t = this.tank, m = this.match; return !this.gunner && this.role !== 'boss' && t.hp < t.maxHp * 0.5 && m.clouds.some((c) => c.until - 2 > m.time && Math.hypot(c.x - t.pos.x, c.z - t.pos.z) < 18) && this.#fogged(); }
   #fogged() { const M = this.memory, t = this.tank, m = this.match; return !!M && smoked(m.clouds, m.time, t.gunPivot(_o), { x: M.x, y: m.world.field.heightAt(M.x, M.z) + 1.3, z: M.z }); }
   /** Cíl zmizel v kouři: pár vteřin pálí naslepo tam, kde ho viděl naposledy. Neví, jestli mezitím odjel. */
   #blind() {
@@ -323,7 +359,7 @@ export class AIController {
       return;
     }
     this.seenFor += dt; if (this.role === 'convoy') { c.aim = { x: t.pos.x + Math.sin(t.yaw) * 60, y: t.pos.y + 2, z: t.pos.z + Math.cos(t.yaw) * 60 }; return; }
-    const g = this.target, d = g.pos.distanceTo(t.pos), tof = this.gunner ? (t.flight || 4) * 0.7 : d / t.config.gun.velocity;
+    const g = this.target, d = g.pos.distanceTo(t.pos), flat = c.flat = this.gunner && this.#straight(d), tof = this.gunner && !flat ? (t.flight || 3) * 0.7 : d / t.shellSpeed;
     // chyba míření se s časem zmenšuje a pomalu bloudí
     const drift = Math.sqrt(dt / 60); // stejně velké bloudění při každé délce kroku
     this.err.x += this.rng.gauss() * drift * 1.2; this.err.y += this.rng.gauss() * drift * 0.6; this.err.z += this.rng.gauss() * drift * 1.2;
@@ -331,22 +367,23 @@ export class AIController {
     const e = this.diff.error * d * (0.5 + 1.8 * Math.exp(-this.seenFor * this.diff.settle));
     c.aim = {
       x: g.pos.x + g.vel.x * tof * 0.95 + this.err.x * e,
-      y: g.pos.y + g.config.dims.height * (this.gunner ? 0.2 : 0.5) + this.err.y * e,
+      y: g.pos.y + g.config.dims.height * (this.gunner && !flat ? 0.2 : 0.5) + this.err.y * e,
       z: g.pos.z + g.vel.z * tof * 0.95 + this.err.z * e,
     };
-    if ((this.hush && this.state === 'lurk') || this.seenFor < this.diff.reaction || !t.canFire() || t.aimError > (this.role === 'boss' ? 0.022 : 0.012)) return;
+    if ((this.hush && this.state === 'lurk') || this.seenFor < this.diff.reaction || !t.canFire()) return;
+    if (t.aimError > (this.role === 'boss' ? 0.022 : 0.012)) { const g0 = t.config.gun, low = t.gunPitch < g0.minPitch + 0.004 || (t.config.turret.limit && Math.abs(t.wantYaw) > t.config.turret.limit); if (low && this.role !== 'boss') this.shut = (this.shut || 0) + dt; return; } // dělo níž nejde: musí popojet
     if (t.dispersion > t.config.gun.dispersion * (this.role === 'boss' ? 5 : 2.6) && d > 50) return;
-    if (this.gunner) { if (d > 50 && !this.match.tanks.some((f) => f.team === t.team && f.alive && f.pos.distanceTo(g.pos) < 14)) c.fire = true; return; }
+    if (this.gunner && !flat) { if (d > 50 && !this.match.tanks.some((f) => f.team === t.team && f.alive && f.pos.distanceTo(g.pos) < 14)) c.fire = true; return; }
     // volná palebná linie?
     const o = t.gunPivot(_o); t.gunDirection(_d);
     const hit = this.match.world.collision.raycast(o, _d, Math.max(1, d - 7), { trees: 'ignore', step: 2 });
     if (hit.type) {
       // Obr překážku rozstřílí, a když mu vadí kopec nebo dům, popojede
-      if (this.role === 'boss') { this.shut = (this.shut || 0) + dt; if (hit.collider?.breakable && this.shut > 1.2 && hit.t > 6) { this.shut = 0; c.fire = true; } }
+      this.shut = (this.shut || 0) + dt; if (this.role === 'boss') { if (hit.collider?.breakable && this.shut > 1.2 && hit.t > 6) { this.shut = 0; c.fire = true; } }
       return;
     }
     this.shut = 0;
-    for (const f of this.match.tanks) if (f !== t && f.team === t.team && f.alive && f.intersect(o, _d, d)) return;
-    c.fire = true;
+    for (const f of this.match.tanks) if (f !== t && f.team === t.team && f.alive && f.intersect(o, _d, d)) { this.shut = 0.1 + dt + (this.jam = (this.jam || 0) + dt); return; }
+    this.jam = 0; c.fire = true;
   }
 }

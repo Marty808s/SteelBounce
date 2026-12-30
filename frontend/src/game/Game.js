@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Match, TICK } from './Match.js';
 import { LocalSession, OnlineSession } from '../multiplayer/Session.js';
 import { SERVER_URL, cleanCode, cleanUsername, codeFromLink, loadUsername, roomLink, saveUsername } from '../multiplayer/online.js';
-import { makeCommand, SHELLS } from '../tank/TankSim.js';
+import { makeCommand } from '../tank/TankSim.js';
 import { Post, Sharp } from '../utils/Post.js';
 import { Life } from '../environment/Life.js';
 import { Beacon } from '../environment/Beacon.js';
@@ -37,6 +37,8 @@ import { updateNow, watchUpdates } from '../utils/update.js';
 import { startPresence } from '../multiplayer/Presence.js';
 import { TankThumbs } from './TankThumbs.js';
 import { clamp } from '../utils/math.js';
+import { hitChance } from './hitChance.js';
+import { smoked } from './smoke.js';
 import { setLang, tr, inline } from '../i18n.js';
 
 const frame = () => new Promise((r) => setTimeout(r, 30));
@@ -205,7 +207,7 @@ export class Game {
     const I = this.input, K = idle ? NO_KEYS : I.keys, m = this.match, p = m.player, c = this.cmd; I.edge(dt); const i = idle ? (I.take(), { dx: 0, dy: 0, wheel: 0, clicked: false, pressed: NO_KEYS }) : I.take(); this.rig.look(i.dx, i.dy, this.settings.sensitivity, this.settings.invertY); if (i.wheel) this.rig.wheel(Math.sign(i.wheel)); if ((i.pressed.has('ShiftLeft') || i.pressed.has('Mouse2')) && p.alive) this.rig.toggleSniper();
     const ax = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); c.throttle = ax('KeyW', 'ArrowUp') - ax('KeyS', 'ArrowDown'); c.steer = ax('KeyA', 'ArrowLeft') - ax('KeyD', 'ArrowRight'); c.brake = K.has('Space'); c.fire = !idle && (I.fire || !!i.clicked); c.repair = i.pressed.has('KeyR'); c.smoke = i.pressed.has('KeyF'); if (this.online && i.pressed.has('KeyT')) { this.hud.radio(!this.hud.radioOn); this.audio.click('ok'); } this.hud.board(K.has('Tab'), dt);
     if (this.hud.radioOn) { const k = [1, 2, 3, 4, 5, 6].find((q) => i.pressed.has(`Digit${q}`) || i.pressed.has(`Numpad${q}`)); if (k) { this.session.room.send('say', k - 1); this.hud.radio(false); } } // otevřený seznam zpráv si čísla bere pro sebe
-    else { if (i.pressed.has('Digit1') || i.pressed.has('Numpad1')) c.shell = 0; if (i.pressed.has('Digit2') || i.pressed.has('Numpad2')) c.shell = 1; } for (const [key, o] of [['KeyQ', 'follow'], ['KeyE', 'attack'], ['KeyC', 'hold']]) if (i.pressed.has(key) && p.alive && m.state === 'running') this.command(o); c.aim = this.aim; if (!idle && this.settings.follow && !this.hud.radioOn) c.steer = autoTurn(p, c, this.follow ||= {}); this.session.sendCommand(c); this.session.update(dt); this.render(dt, false);
+    else { if (i.pressed.has('Digit1') || i.pressed.has('Numpad1')) c.shell = 0; if (i.pressed.has('Digit2') || i.pressed.has('Numpad2')) c.shell = 1; } for (const [key, o] of [['KeyQ', 'follow'], ['KeyE', 'attack'], ['KeyC', 'hold']]) if (i.pressed.has(key) && p.alive && m.state === 'running') this.command(o); c.aim = this.aim; c.flat = !!p.config.gun.arc && !this.rig.sky; /* dělostřelectvo: shora obloukem, z běžného pohledu rovně */ if (!idle && this.settings.follow && !this.hud.radioOn) c.steer = autoTurn(p, c, this.follow ||= {}); this.session.sendCommand(c); this.session.update(dt); this.render(dt, false);
     if (this.wasReload > 0 && p.reload <= 0 && p.alive) this.audio.reloaded(); this.wasReload = p.reload; if (m.state !== 'running') {
       const was = this.endT; this.endT += dt; if (this.rig.sniper) this.rig.toggleSniper();
       // porážka: po chvíli záběr na střelce a vysvětlení, co se stalo
@@ -226,7 +228,7 @@ export class Game {
   }
   render(dt, quiet) {
     const m = this.match, p = m.player, cam = this.camera, a = this.session.alpha; for (const t of m.tanks) if (!this.views.has(t.id)) { this.addView(t); this.audio.engine(t.id, t.config.sound); } if (quiet) { for (const t of m.tanks) { t.speed = 0; } }
-    for (const t of m.tanks) this.views.get(t.id).sync(t, a, dt); const pv = this.views.get(p.id), w = this.watched(dt); this.rig.update(dt, w, this.views.get(w.id), m.world); this.killcam?.update(dt, cam); if (!this.killcam) pv.setVisible(!this.rig.sniper || this.rig.sky); if (!quiet) for (const t of m.tanks) if (t.team !== p.team) this.views.get(t.id).setVisible(!this.rig.sky || !t.alive || t.marked || this.hud.isSpotted(t)); if (!quiet) { this.rig.aimPoint(m, p, this.aim, (t) => this.hud.isSpotted(t)); this.traceGun(p); }
+    for (const t of m.tanks) this.views.get(t.id).sync(t, a, dt); const pv = this.views.get(p.id), w = this.watched(dt); this.rig.update(dt, w, this.views.get(w.id), m.world); this.killcam?.update(dt, cam); if (!this.killcam) pv.setVisible(!this.rig.sniper || this.rig.sky); if (!quiet) for (const t of m.tanks) if (t.team !== p.team) this.views.get(t.id).setVisible(!this.rig.sky || !t.alive || t.marked || this.hud.isSpotted(t)); if (!quiet) { this.rig.aimPoint(m, p, this.aim, (t) => this.hud.isSpotted(t), (t) => t.alive && smoked(m.clouds, m.time, p.pos, t.pos)); this.traceGun(p); }
     this.lis ||= { r: new THREE.Vector3() }; this.lis.r.set(1, 0, 0).applyQuaternion(cam.quaternion); if (!quiet) this.audio.listener(cam.position, this.lis.r); this.events();
     this.detailK = (QUALITY[this.settings.quality].detail || 1) / (this.settings.view || 1); for (const t of m.tanks) { const d = t.pos.distanceTo(cam.position); this.views.get(t.id).lod(d * cam.fov / 55 * (this.post?.scale < 1 ? 1.7 : 1) * this.detailK); /* když FPS klesají, ubírají se detaily dřív */ if (!quiet) { this.fx.tankTrail(t, dt, d); if (d < 320) { const v = this.views.get(t.id), g = v.bp.gear; this.fx.trackMarks(t, v.k > 1 ? (v.wide ||= { trackX: g.trackX * v.k, trackWidth: g.trackWidth * v.k }) : g); } this.audio.updateEngine(t.id, t, t.pos, t === p, t === p ? Math.abs(this.cmd.throttle) : Math.min(1, Math.abs(t.speed) / 4)); if (d < 160) this.fx.damaged(t, dt); } }
     for (const v of this.views.values()) if (v.dead) { // odhozená věž kouří, dokud nedopadne
@@ -245,11 +247,11 @@ export class Game {
   }
   /** Kam skutečně míří hlaveň: balistická dráha + odhad průstřelu */
   traceGun(p) {
-    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.config.gun.arc; let sky = null, pass = null, hitAny = false; const side = arc ? 0 : start.distanceTo(this.aim), way = v.clone().normalize(); g.block = null; g.chance = null; g.under = null;
+    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.lobs; let sky = null, pass = null, hitAny = false; const side = arc ? 0 : start.distanceTo(this.aim), way = v.clone().normalize(); g.block = null; g.chance = null; g.under = null;
     for (let i = 0; i < (arc ? 110 : 22); i++) {
       v.y -= p.shellGravity * dt * (i ? 1 : 0.5); const l = v.length() * dt; d.copy(v).normalize(); const h = m.world.collision.raycast(o, d, l, { trees: 'ignore', thin: 'ignore', step: 2 }); let t = h.type ? h.t : Infinity, hit = null; for (const k of m.tanks) { if (k === p || k.pos.distanceToSquared(o) > (l + 9) ** 2) continue; const q = k.intersect(o, d, Math.min(l, t)); if (q && q.t < t) { t = q.t; hit = { k, q }; } }
       if (side && !pass) { const far = start.distanceTo(o), to = far + Math.min(l, t); if (this.rig.near && to >= side && !(hit && to < side + 8)) pass = o.clone().addScaledVector(d, side - far); }
-      if (t < Infinity) { hitAny = true; o.addScaledVector(d, t); const got = start.distanceTo(o); if (!arc && !hit && !pass && got < side * 0.85 - 2) { g.block = o.clone(); pass = this.#along(start, way, p, side); } if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; }
+      if (t < Infinity) { hitAny = true; o.addScaledVector(d, t); const got = start.distanceTo(o); if (!arc && !hit && !pass && got < side * 0.85 - 2) { g.block = o.clone(); pass = this.#along(start, way, p, side); } if (hit && hit.k.alive && hit.k.team !== p.team && !smoked(m.clouds, m.time, p.pos, hit.k.pos)) { /* barva kruhu neprozradí tank za kouřem */ g.chance = hitChance(p, hit.k, hit.q, o, d, start.distanceTo(o)); } break; }
       const far = start.distanceTo(o); if (!sky && far + l >= 400) sky = o.clone().addScaledVector(d, 400 - far); // proti obloze se kruh kreslí ve 400 m, stejně jako míří dělo
       o.addScaledVector(d, l);
     } if (!hitAny && !arc && sky) o.copy(sky); if (pass) o.copy(pass); /* kříž je těsně vedle soupeře: kruh ukazuje, kudy střela proletí kolem něj, ne místo daleko za ním; stojí-li v cestě zeď nebo hřeben, kruh zůstane u kříže a místo dopadu ukáže křížek */ g.point.copy(o); g.dist = start.distanceTo(o);
