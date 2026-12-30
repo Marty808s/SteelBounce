@@ -125,6 +125,7 @@ export class CollisionWorld {
   /**
    * Paprsek proti terénu a překážkám.
    * opts.trees – 'hit' (výchozí), 'ignore', 'count' (spočítá stromy v cestě)
+   * opts.from – překážky blíž než tolik metrů se přeskočí (terén ne)
    */
   raycast(o, d, max, opts = {}) {
     const res = { t: max, type: null, collider: null, normal: { x: 0, y: 1, z: 0 }, trees: 0 };
@@ -151,6 +152,7 @@ export class CollisionWorld {
           if (c.tree && treeMode === 'ignore') continue;
           if (opts.thin === 'ignore' && c.breakable && c.breakable <= 1) continue; // plot a lampa střelu ani zaměřovač nezastaví
           const tt = CollisionWorld.rayCollider(c, o, d, res.t, n);
+          if (tt < (opts.from || 0)) continue;
           if (tt < res.t) {
             if (c.tree && treeMode === 'count') { res.trees++; continue; }
             res.t = tt; res.type = 'object'; res.collider = c;

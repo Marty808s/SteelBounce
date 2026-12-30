@@ -180,6 +180,8 @@ export class Hud {
     _v.copy(gun.point).project(cam); if (_v.z > 1) return; const gx = (_v.x + 1) * cx, gy = (1 - _v.y) * cy, pxRad = this.h / 2 / Math.tan(cam.fov * Math.PI / 360), rr = Math.max(7, p.dispersion * pxRad * gun.dist / Math.max(1, cam.position.distanceTo(gun.point)));
     const col = gun.chance == null ? '#f2eedd' : gun.chance > 0.8 ? '#8fce5a' : gun.chance > 0.2 ? '#f0c040' : '#e5533b';
     for (const [w, s] of [[4.5, 'rgba(12,14,10,.5)'], [2, col]]) { g.lineWidth = w; g.strokeStyle = s; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(gx, gy, rr, i * Math.PI / 2 + 0.22, (i + 1) * Math.PI / 2 - 0.22); g.stroke(); } } g.fillStyle = col; g.beginPath(); g.arc(gx, gy, 2, 0, 7); g.fill();
+    // zeď nebo hřeben v cestě: křížek ukazuje, kam střela opravdu dopadne
+    if (gun.block) { _v.copy(gun.block).project(cam); const bx = (_v.x + 1) * cx, by = (1 - _v.y) * cy; if (_v.z < 1 && Math.hypot(bx - gx, by - gy) > 10) { line(bx - 7, by - 7, bx + 7, by + 7, 3, '#e5533b'); line(bx - 7, by + 7, bx + 7, by - 7, 3, '#e5533b'); } }
     // nabíjení
     const rl = p.reload / p.config.gun.reload, R = Math.max(rr + 9, 26); if (rl > 0) { g.lineWidth = 5; g.strokeStyle = 'rgba(12,14,10,.5)'; g.beginPath(); g.arc(gx, gy, R, 0, 7); g.stroke(); g.lineWidth = 3; g.strokeStyle = '#f0c040'; g.beginPath(); g.arc(gx, gy, R, -Math.PI / 2, -Math.PI / 2 + (1 - rl) * Math.PI * 2); g.stroke(); }
     const text = (s, x, y, c, al) => { g.textAlign = al; g.font = '650 19px "Sofia Sans Extra Condensed Variable"'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(12,14,10,.65)'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };

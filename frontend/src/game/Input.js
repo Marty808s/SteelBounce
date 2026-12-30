@@ -18,7 +18,8 @@ export class Input {
   /** Schová a uzamkne kurzor. Chrome to po klávese Esc zhruba vteřinu odmítá, proto to chvíli zkouší znovu. */
   async lock(gesture = false) { this.want = true; this.busy = (this.busy || 0) + 1; try { return await this.#lock(gesture); } finally { this.busy--; } }
   async #lock(gesture) {
-    if (this.locked) return true; if (gesture) this.tries = (this.tries || 0) + 1; const turn = this.turn = (this.turn || 0) + 1, end = performance.now() + (this.everLocked ? 2600 : 250);
+    if (this.locked) return true; if (gesture === 'click') this.tries = (this.tries || 0) + 1; // klávesy se nepočítají, jinak by pár stisků WASD zapnulo volnou myš
+    const turn = this.turn = (this.turn || 0) + 1, end = performance.now() + (this.everLocked ? 2600 : 250);
     do {
       for (const o of [{ unadjustedMovement: true }, undefined]) {
         try { const p = this.el.requestPointerLock(o); if (p) await Promise.race([p, new Promise((r) => setTimeout(r, 700))]); /* prohlížeč někdy neodpoví vůbec */ else await new Promise((r) => setTimeout(r, 120)); } catch { /* zatím ne */ }
@@ -35,6 +36,8 @@ export class Input {
   /** Přechod na celou obrazovku může zámek pustit a hra se kvůli tomu nemá zastavit. Esc ale ruší obojí, a to pauza být má. */
   async #afterFill() { await new Promise((r) => setTimeout(r, 600)); if (this.locked) return; if (!document.fullscreenElement || !(await this.lock())) this.onUnlock?.(); }
   release() { this.want = false; this.fillAt = null; this.turn = (this.turn || 0) + 1; this.free = false; this.fire = false; if (document.pointerLockElement) document.exitPointerLock(); }
+  /** Bitva běží, ale kurzor není zamčený? Vrátí true, když už je čas hráče zastavit, dřív než mu myš uteče z okna. */
+  loose(dt) { if (this.active || !this.enabled) { this.gap = 0; return false; } this.gap = (this.gap || 0) + dt; if (this.gap < (this.busy ? 1.8 : 0.3)) return false; this.gap = 0; return true; }
   /** Ve volném režimu otáčí kameru i kurzor u okraje okna */
   edge(dt) { if (!this.free) return; const e = 0.08, f = (v) => (v < e ? -(1 - v / e) : v > 1 - e ? 1 - (1 - v) / e : 0); this.dx += f(this.mx) * 900 * dt; this.dy += f(this.my) * 450 * dt; }
   take() { const r = { dx: this.dx, dy: this.dy, wheel: this.wheel, pressed: this.pressed, clicked: this.clicked }; this.dx = this.dy = this.wheel = 0; this.pressed = new Set(); this.clicked = false; return r; }

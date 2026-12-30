@@ -4,6 +4,8 @@ import { clamp, damp } from '../utils/math.js';
 
 const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3();
 const FOVS = [26, 13, 6.5];
+/** Budovy a zídky do téhle vzdálenosti nemění, kam dělo míří */
+const CLOSE = 80;
 
 export class ThirdPersonCamera {
   constructor(camera) {
@@ -78,6 +80,9 @@ export class ThirdPersonCamera {
     const lag = (to - from) / dt / 26; this.focus[k] = Math.abs(to - from) > 5 ? to : to - lag + (this.focus[k] - from + lag) * Math.exp(-26 * dt);
   }
 
+  /** Vzdálenost prvního místa za blízkými budovami */
+  #past(world) { const h = world.collision.raycast(_p, this.dir, 700, { trees: 'ignore', thin: 'ignore', step: 1.2, from: CLOSE }); return h.type ? h.t : 400; }
+
   /** Natočí pohled tak, aby z místa `from` zůstal kříž na bodu, na který se mířilo doteď */
   #keepAim(from) {
     if (!this.last || this.lastDist < 12) return; const d = _d.copy(this.last).sub(from), l = d.length(); if (l < 8) return;
@@ -97,9 +102,10 @@ export class ThirdPersonCamera {
       if (!o.alive || o.team === self.team || (seen && !seen(o))) continue; const c = _t.copy(o.pos); c.y += o.config.dims.height * 0.55; c.sub(_p); const k = c.dot(this.dir); if (k < 6 || k > 700) continue;
       const off = Math.sqrt(Math.max(0, c.lengthSq() - k * k)), lim = o.config.dims.length * 0.42 + 1 + k * 0.006; if (off < lim && (!near || off / lim < near.q)) near = { q: off / lim, t: k };
     }
-    // za tankem není nic blíž než pár metrů: na předměty u hlavně se dělo prudce nesklápí
-    if (near) t = near.t; else if (hit.type === 'object' && !this.under) t = Math.max(t, 16);
-    this.near = !!near && !this.under; this.aimDist = t + skip; out.copy(_p).addScaledVector(this.dir, t); if (!this.sky) { (this.last ||= new THREE.Vector3()).copy(out); this.lastDist = this.aimDist; }
+    // Kamera je výš než dělo: kdyby se mířilo na blízkou zeď, dělo by se u každého rohu domu prudce sklopilo. Míří se proto za ni, tam, kam ukazuje myš.
+    let real = t; if (near) real = t = near.t;
+    else if (hit.type === 'object' && !this.under && !this.sniper && t < CLOSE) t = this.#past(match.world);
+    this.near = !!near && !this.under; this.aimDist = real + skip; out.copy(_p).addScaledVector(this.dir, t); if (!this.sky) { (this.last ||= new THREE.Vector3()).copy(out); this.lastDist = this.aimDist; }
     return out;
   }
 }

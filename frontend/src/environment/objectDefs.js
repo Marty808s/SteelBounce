@@ -10,17 +10,19 @@
 // box: [střed x, střed z, šířka, hloubka, výška, spodek=0]
 /** Celé domy stojí, i když do nich tank narazí nebo střílí: jsou to stálé kryty. true = zase se po poškození `collapse.hp` zřítí. */
 export const HOUSES_FALL = false;
+/** Šikmá střecha pro střely a míření: zeď po okap a nad ní schůdky podle sklonu, takže vedle hřebene nestojí neviditelná zeď */
+const pitched = (w, eave, ridge, d, z = 0, turned = false, n = 7) => [[w, eave + 0.1], ...Array.from({ length: n }, (_, i) => [w * (1 - (i + 0.5) / n), eave + 0.15 + (ridge - eave) * (i + 1) / n])].map(([k, h]) => (turned ? [0, z, d, k, h] : [0, z, k, d, h]));
 export const OBJECTS = {
-  house: { pad: 8, w: 8, d: 10, boxes: [[0, 0, 8, 10, 5.4]], collapse: { hp: 750, mat: 'brick' } },
-  farmhouse: { pad: 10, w: 7.5, d: 15, boxes: [[0, 0, 7.5, 15, 5]], collapse: { hp: 850, mat: 'brick' } },
-  shed: { pad: 0, w: 4.4, d: 5.4, boxes: [[0, 0, 4, 5, 2.7]], breakable: 5, tough: true, hp: 90 },
-  barn: { pad: 10, w: 10, d: 16, boxes: [[0, 0, 10, 16, 6]], collapse: { hp: 450, mat: 'wood', ram: 5 } },
-  church: { pad: 13, w: 9, d: 18, boxes: [[0, 2, 9, 15, 8], [0, -8, 5.4, 5.4, 18]] },
+  house: { pad: 8, w: 8, d: 10, boxes: [[0, 0, 8, 10, 5.4]], shot: pitched(7.8, 3.3, 6.6, 9.8), collapse: { hp: 750, mat: 'brick' } },
+  farmhouse: { pad: 10, w: 7.5, d: 15, boxes: [[0, 0, 7.5, 15, 5]], shot: pitched(7.3, 3, 6.2, 14.8), collapse: { hp: 850, mat: 'brick' } },
+  shed: { pad: 0, w: 4.4, d: 5.4, boxes: [[0, 0, 4, 5, 2.7]], shot: pitched(4, 2.1, 2.95, 5, 0, false, 3), breakable: 5, tough: true, hp: 90 },
+  barn: { pad: 10, w: 10, d: 16, boxes: [[0, 0, 10, 16, 6]], shot: pitched(9.9, 3.9, 7.4, 15.9), collapse: { hp: 450, mat: 'wood', ram: 5 } },
+  church: { pad: 13, w: 9, d: 18, boxes: [[0, 2, 9, 15, 8], [0, -8, 5.4, 5.4, 18]], shot: [...pitched(8.8, 6.2, 11, 14.8, 2), [0, -8, 5.4, 5.4, 18]] },
   ruin: { pad: 8, w: 9, d: 11, boxes: [[-4.3, 0, 0.5, 11, 3.6], [0, -5.3, 9, 0.5, 4.2], [4.3, -3.2, 0.5, 4.6, 2.6], [2.6, 5.3, 3.8, 0.5, 2]], pieces: 6.5, tough: true, hp: 60 },
   bunker: { pad: 7, w: 9, d: 7, boxes: [[0, 0, 9, 7, 2.7]] },
   tower: { pad: 4, w: 4, d: 4, boxes: [[0, 0, 3.4, 3.4, 9.5]], pieces: 5, hp: 60, fall: 'lie' },
-  tenement: { pad: 11, w: 11, d: 16, boxes: [[0, 0, 11, 16, 11.4]], collapse: { hp: 1300, mat: 'brick' } },
-  townhall: { pad: 15, w: 18, d: 14, boxes: [[0, 0, 18, 14, 10.5], [0, 7.6, 5.4, 5.4, 21]] },
+  tenement: { pad: 11, w: 11, d: 16, boxes: [[0, 0, 11, 16, 11.4]], shot: pitched(10.9, 10.4, 13.8, 15.9), collapse: { hp: 1300, mat: 'brick' } },
+  townhall: { pad: 15, w: 18, d: 14, boxes: [[0, 0, 18, 14, 10.5], [0, 7.6, 5.4, 5.4, 21]], shot: [...pitched(14.2, 10.3, 14.7, 18, 0, true), [0, 7.6, 5.4, 5.4, 21]] },
   factory: { pad: 20, w: 20, d: 32, boxes: [[0, 0, 20, 32, 9]] },
   chimney: { pad: 5, w: 4, d: 4, circle: 1.75, h: 26, pieces: 99, hp: 420, fall: 'shatter' },
   tram: { pad: 0, w: 2.6, d: 12, boxes: [[0, 0, 2.5, 12, 3.1]] },
@@ -51,7 +53,7 @@ export const OBJECTS = {
   ship: { pad: 0, w: 11, d: 62, boxes: [[0, 1, 10.4, 54, 11], [0, 29, 6, 7, 11.6], [0, -19, 9, 11, 19]] },
   crane: { pad: 0, w: 11, d: 9, boxes: [[-5, -4, 0.9, 0.9, 10], [5, -4, 0.9, 0.9, 10], [-5, 4, 0.9, 0.9, 10], [5, 4, 0.9, 0.9, 10], [0, 0, 11, 9, 15, 9.6]] },
   stack: { pad: 0, w: 5.2, d: 6.2, boxes: [[0, 0, 5.1, 6.1, 5.2]] },
-  depot: { pad: 0, w: 14, d: 30, boxes: [[0, 0, 14, 30, 7.4]], collapse: { hp: 1100, mat: 'brick' } },
+  depot: { pad: 0, w: 14, d: 30, boxes: [[0, 0, 14, 30, 7.4]], shot: pitched(13.9, 5.2, 7.4, 29.9), collapse: { hp: 1100, mat: 'brick' } },
   cistern: { pad: 0, w: 14, d: 14, circle: 6.8, h: 8.6 },
   lighthouse: { pad: 0, w: 6, d: 6, circle: 2.6, h: 22 },
   wreck: { pad: 0, w: 2.8, d: 5.4, boxes: [[0, 0, 2.6, 5, 1.7]], shot: [[0, 0, 2.4, 4.6, 1.05], [0.35, 0, 1.6, 2.2, 1.5], [0.45, -0.5, 1, 0.7, 1.75]] },

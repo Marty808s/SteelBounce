@@ -64,13 +64,13 @@ export class Game {
     });
     this.profile.onChange = () => { if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); if (this.state === 'menu') this.menu.refresh(); };
     this.profile.onSignedOut = () => { this.profile.onChange(); if (this.state === 'menu') this.menu.open('account', { lost: true }); };
-    this.input.full = this.settings.full; this.input.onUnlock = () => { if (this.state === 'play') this.pause(); };
+    this.input.full = this.settings.full; this.input.onUnlock = () => { if (this.state === 'play') this.pause(); }; this.input.onLock = () => { if (this.state === 'wait' && this.input.enabled) this.#go(); }; /* zámek dorazil až po výzvě ke kliknutí */ addEventListener('blur', () => setTimeout(() => { if (this.state === 'play' && !document.hasFocus()) this.pause(); }, 400));
     addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; 
       // Esc pauzu otevře a dalším Esc zavře. Krátká prodleva: prohlížeč umí za jedno Esc poslat puštění myši i klávesu.
       if (this.state === 'play' || this.state === 'wait') this.pause(); else if (this.state === 'pause' && this.menu.current === 'pause' && performance.now() - this.pausedAt > 350) this.resume(); });
     addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(); });
     // myš patří v bitvě hře: když ji prohlížeč nezamkl (víc monitorů, start online bitvy bez kliknutí), zamkne ji první klik nebo klávesa
-    const grab = (e) => { if (this.state === 'play' && !this.input.locked && !this.input.busy && e.code !== 'Escape') this.input.lock(true); }; addEventListener('mousedown', grab, true); addEventListener('keydown', grab, true);
+    const grab = (e) => { if (this.state === 'play' && !this.input.locked && !this.input.busy && e.code !== 'Escape') this.input.lock(e.type === 'mousedown' ? 'click' : true); }; addEventListener('mousedown', grab, true); addEventListener('keydown', grab, true);
     menu.addEventListener('pointerdown', (e) => { if (this.state === 'menu' && !e.target.closest('button,section,.maps')) { this.showroom.drag = { x: e.clientX }; } });
     addEventListener('pointermove', (e) => { const d = this.showroom?.drag; if (d) { this.showroom.yaw -= (e.clientX - d.x) * 0.006; d.x = e.clientX; } }); addEventListener('pointerup', () => { if (this.showroom) this.showroom.drag = null; });
     this.resize();
@@ -170,7 +170,7 @@ export class Game {
   /** Prohlížeč vyžaduje pro uzamčení myši kliknutí */
   waitClick() { this.state = 'wait'; this.redraw = true; this.menu.root_('ready'); this.menu.root.onclick = async () => { this.menu.root.onclick = null; if (this.state === 'wait') this.#go(); }; }
   /** Hra se rozběhne hned a na schování kurzoru nečeká: po Esc ho prohlížeč vteřinu odmítá a občas neodpoví vůbec. Kdyby to nevyšlo, zkusí to každý další klik nebo klávesa. */
-  #go() { this.menu.root.onclick = null; this.menu.hide(); this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); this.input.lock(true); }
+  #go() { this.menu.root.onclick = null; this.menu.hide(); this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); this.input.lock('click'); }
   /** Online se svět zastavit nedá: menu se otevře přes hru, která běží dál, jen tank stojí bez povelů */
   pause() { this.state = 'pause'; this.pausedAt = performance.now(); this.menu.root.onclick = null; this.session.halt?.(); this.input.release(); if (!this.online) this.audio.pause(true); this.menu.root_('pause'); }
   resume() { if (this.state === 'pause') this.#go(); }
@@ -194,7 +194,7 @@ export class Game {
   // ---------- smyčka ----------
   tick(now) {
     const dt = clamp((now - this.last) / 1000, 0, 0.1); this.last = now; this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 0.5) { this.fps = Math.round(this.fpsN / this.fpsT); this.fpsN = this.fpsT = 0; if (this.post && this.state === 'play') this.post.scale = adaptScale(this.adapt ||= { scale: 1 }, this.fps, this.post.ultra ? this.post.maxScale : 1); else if (this.state === 'play') { const was = (this.adapt ||= { scale: 1 }).scale; if (adaptScale(this.adapt, this.fps) !== was) this.resize(); } }
-    if (this.state === 'menu') { this.showroom.update(dt, innerWidth / innerHeight); this.draw(this.showroom.scene); } else if (this.scene && this.state !== 'load') { if (this.state === 'play') this.play(dt); else if (this.online && this.session && (this.state === 'pause' || this.state === 'wait')) this.play(dt, true); else if (this.state === 'result') this.render(dt * 0.4, true); else if (this.redraw) { this.redraw = false; this.draw(this.scene); } } // v pauze stačí poslední snímek
+    if (this.state === 'menu') { this.showroom.update(dt, innerWidth / innerHeight); this.draw(this.showroom.scene); } else if (this.scene && this.state !== 'load') { if (this.state === 'play' && this.input.loose(dt)) { this.session.halt?.(); if (!this.online) this.audio.pause(true); this.waitClick(); } /* myš není zamčená: radši výzva než kurzor na druhém monitoru */ if (this.state === 'play') this.play(dt); else if (this.online && this.session && (this.state === 'pause' || this.state === 'wait')) this.play(dt, true); else if (this.state === 'result') this.render(dt * 0.4, true); else if (this.redraw) { this.redraw = false; this.draw(this.scene); } } // v pauze stačí poslední snímek
   }
   /** idle = hráč je v menu online bitvy, klávesy a myš nepatří tanku */
   play(dt, idle = false) {
@@ -241,15 +241,17 @@ export class Game {
   }
   /** Kam skutečně míří hlaveň: balistická dráha + odhad průstřelu */
   traceGun(p) {
-    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.config.gun.arc; let sky = null, pass = null, hitAny = false; const side = this.rig.near && !arc ? start.distanceTo(this.aim) : 0; g.chance = null; g.under = null;
+    const m = this.match, o = p.gunPivot(new THREE.Vector3()), v = p.gunDirection(new THREE.Vector3()).multiplyScalar(p.shellSpeed), d = new THREE.Vector3(), g = this.gun, start = o.clone(), dt = 0.12, arc = p.config.gun.arc; let sky = null, pass = null, hitAny = false; const side = arc ? 0 : start.distanceTo(this.aim), way = v.clone().normalize(); g.block = null; g.chance = null; g.under = null;
     for (let i = 0; i < (arc ? 110 : 22); i++) {
       v.y -= p.shellGravity * dt * (i ? 1 : 0.5); const l = v.length() * dt; d.copy(v).normalize(); const h = m.world.collision.raycast(o, d, l, { trees: 'ignore', thin: 'ignore', step: 2 }); let t = h.type ? h.t : Infinity, hit = null; for (const k of m.tanks) { if (k === p || k.pos.distanceToSquared(o) > (l + 9) ** 2) continue; const q = k.intersect(o, d, Math.min(l, t)); if (q && q.t < t) { t = q.t; hit = { k, q }; } }
-      if (side && !pass) { const far = start.distanceTo(o), to = far + Math.min(l, t); if (to >= side && !(hit && to < side + 8)) pass = o.clone().addScaledVector(d, side - far); }
-      if (t < Infinity) { hitAny = true; o.addScaledVector(d, t); if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; }
+      if (side && !pass) { const far = start.distanceTo(o), to = far + Math.min(l, t); if (this.rig.near && to >= side && !(hit && to < side + 8)) pass = o.clone().addScaledVector(d, side - far); }
+      if (t < Infinity) { hitAny = true; o.addScaledVector(d, t); const got = start.distanceTo(o); if (!arc && !hit && !pass && got < side * 0.85 - 2) { g.block = o.clone(); pass = this.#along(start, way, p, side); } if (hit && hit.k.alive && hit.k.team !== p.team) { const eff = hit.q.armor / Math.max(hit.q.cos, 0.3), S = SHELLS[p.config.gun.arc ? 0 : p.shell], pen = p.config.gun.penetration * S.pen; g.chance = S.id === 'ap' && hit.q.cos < 0.36 && pen < hit.q.armor * 3 ? 0 : clamp((1.15 - eff / pen) / 0.3, 0, 1); } break; }
       const far = start.distanceTo(o); if (!sky && far + l >= 400) sky = o.clone().addScaledVector(d, 400 - far); // proti obloze se kruh kreslí ve 400 m, stejně jako míří dělo
       o.addScaledVector(d, l);
-    } if (!hitAny && !arc && sky) o.copy(sky); if (pass) o.copy(pass); /* kříž je těsně vedle soupeře: kruh ukazuje, kudy střela proletí kolem něj, ne místo daleko za ním */ g.point.copy(o); g.dist = start.distanceTo(o);
+    } if (!hitAny && !arc && sky) o.copy(sky); if (pass) o.copy(pass); /* kříž je těsně vedle soupeře: kruh ukazuje, kudy střela proletí kolem něj, ne místo daleko za ním; stojí-li v cestě zeď nebo hřeben, kruh zůstane u kříže a místo dopadu ukáže křížek */ g.point.copy(o); g.dist = start.distanceTo(o);
   }
+  /** Bod na dráze střely ve vzdálenosti `s`, jako by jí nic nestálo v cestě */
+  #along(from, dir, p, s) { const T = s / p.shellSpeed; return from.clone().addScaledVector(dir, s).add({ x: 0, y: -p.shellGravity * T * T / 2, z: 0 }); }
   events() {
     const m = this.match, me = m.playerId, fx = this.fx, au = this.audio, list = m.drain();
     if (this.training && this.state === 'play') this.train(list);
