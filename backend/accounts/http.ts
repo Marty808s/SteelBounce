@@ -57,6 +57,8 @@ export function accountApi(accounts: Accounts, { dev = false, status = null as S
   const guess = new Limit(40, 10 * 60_000);
   const perName = new Limit(10, 10 * 60_000);
   const busy = new Limit(240, 60_000);
+  // počty online se ptají častěji a ve škole může být za jednou adresou víc hráčů; nesmí jim to ubrat pokusy pro účty
+  const often = new Limit(1500, 60_000);
   const tryName = (body: Record<string, unknown>, ip: string): void => {
     guess.hit(ip);
     perName.hit(`${ip}/${String(body.name ?? "").slice(0, 40).toLowerCase()}`);
@@ -78,7 +80,7 @@ export function accountApi(accounts: Accounts, { dev = false, status = null as S
     online: (body, _token, ip) => {
       if (body.off) status?.gone(body.id);
       else status?.seen(body.id, ip);
-      return status?.online() ?? {};
+      return status?.whenChanged(body.known) ?? {};
     },
     prehled: (_body, token) => {
       accounts.needAdmin(token);
@@ -125,7 +127,7 @@ export function accountApi(accounts: Accounts, { dev = false, status = null as S
       // stará adresa http://IP nemá šifrování, heslo by šlo po cestě přečíst
       if (!dev && name !== "online" && req.headers["x-forwarded-proto"] === "http") throw new AccountError("off", 403);
       const ip = addressOf(req);
-      busy.hit(ip);
+      (name === "online" ? often : busy).hit(ip);
       const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "";
       send(200, await route(await readJson(req), token, ip));
     } catch (error) {

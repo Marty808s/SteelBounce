@@ -9,6 +9,9 @@ const CPU_EVERY = 5000;
 /** Prohlížeč se hlásí každých 40 s, na pozadí nejméně jednou za minutu */
 const HERE = 130_000;
 const PER_ADDRESS = 20;
+/** Jak dlouho smí dotaz čekat na změnu a kolik jich smí čekat naráz */
+const WAIT = 10_000;
+const MAX_WAITING = 3000;
 const HISTORY = 180;
 const LAST_STALLS = 12;
 
@@ -19,6 +22,7 @@ type Stall = { t: number; ms: number; own: boolean };
 /** Kam se zapisují denní počty; bez databáze se drží jen do restartu */
 export type DayBook = { addDay: (day: string, battles: number, solo: number, online: number) => void; days: (limit: number) => Day[]; totals: () => { battles: number; solo: number }; count: () => number };
 
+const keyOf = (v: { online: number; battles: number; waiting: number }): string => `${v.online}/${v.battles}/${v.waiting}`;
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit" });
 export const dayOf = (now: number): string => dayFormat.format(now);
 
@@ -40,6 +44,8 @@ export class Status {
   private readonly stalls: Stall[] = [];
   private minute = { worst: 0, stalls: 0, cpu: 0, game: 0, n: 0 };
   private peak = 0;
+  private readonly waiting = new Set<{ known: string; until: number; done: (v: ReturnType<Status["online"]>) => void }>();
+  private look: ReturnType<typeof setInterval> | null = null;
   private cpu = 0;
   private game = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -133,6 +139,29 @@ export class Status {
       else if (v.phase === "lobby" && !v.invite) waiting += v.humans.length;
     }
     return { online: Math.max(open, playing), battles, waiting };
+  }
+
+  /** Počká, až se čísla změní oproti `known`, nejdéle WAIT ms. Prohlížeč se tak nemusí ptát pořád dokola */
+  whenChanged(known: unknown): Promise<ReturnType<Status["online"]>> {
+    const now = this.online();
+    if (typeof known !== "string" || known !== keyOf(now) || this.waiting.size >= MAX_WAITING) return Promise.resolve(now);
+    return new Promise((done) => {
+      this.waiting.add({ known, until: performance.now() + WAIT, done });
+      if (this.look) return;
+      this.look = setInterval(() => {
+        const next = this.online();
+        const key = keyOf(next);
+        for (const w of this.waiting) {
+          if (w.known === key && performance.now() < w.until) continue;
+          this.waiting.delete(w);
+          w.done(next);
+        }
+        if (this.waiting.size || !this.look) return;
+        clearInterval(this.look);
+        this.look = null;
+      }, 400);
+      this.look.unref();
+    });
   }
 
   battleDone(): void {

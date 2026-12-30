@@ -81,9 +81,9 @@ export class Menu {
 
   /** Kolik denních úkolů je hotových; po splnění všech zmizí */
   #liveText() { const l = this.live; return !l ? '' : [tr('Online: {n}', { n: num(l.online) }), tr('Bitev: {n}', { n: num(l.battles) }), l.waiting ? tr('Čeká na bitvu: {n}', { n: num(l.waiting) }) : ''].filter(Boolean).map((s) => `<span>${s}</span>`).join(''); }
-  #live() { return `<p class="live">${this.#liveText()}</p>`; }
+  #live() { return `<p class="counts">${this.#liveText()}</p>`; }
   /** Čísla o hráčích online ze serveru; null = server neodpovídá */
-  setLive(l) { this.live = l; const p = this.root.querySelector('.live'); if (p) p.innerHTML = this.#liveText(); }
+  setLive(l) { this.live = l; const p = this.root.querySelector('.counts'); if (p) p.innerHTML = this.#liveText(); }
   /** Přehled pro správce */
   server() { return serverView(this.api.account()); }
   /** Má se nabízet přihlášení? Kdo už přihlášený je, svůj účet vidí vždycky */

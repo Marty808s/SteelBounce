@@ -110,3 +110,17 @@ test("přehled dostane jen správce, počty každý i bez šifrování", async (
     server.close();
   }
 });
+test("dotaz na počty počká a odpoví hned po změně", async () => {
+  const s = new Status();
+  assert.deepEqual(await s.whenChanged(undefined), { online: 0, battles: 0, waiting: 0 });
+  assert.deepEqual(await s.whenChanged("9/9/9"), { online: 0, battles: 0, waiting: 0 });
+  const from = performance.now();
+  const wait = Promise.all([s.whenChanged("0/0/0"), s.whenChanged("0/0/0")]);
+  setTimeout(() => s.rooms.add(room({ phase: "lobby", humans: ["A"] })), 300);
+  const keep = setInterval(() => {}, 50);
+  const [a, b] = await wait;
+  clearInterval(keep);
+  assert.deepEqual([a, b], [{ online: 1, battles: 0, waiting: 1 }, { online: 1, battles: 0, waiting: 1 }]);
+  const took = performance.now() - from;
+  assert.ok(took > 280 && took < 1200, `${took}`);
+});
