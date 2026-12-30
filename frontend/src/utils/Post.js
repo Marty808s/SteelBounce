@@ -16,7 +16,24 @@ const WORLD = `uniform mat4 uIVP; uniform vec3 uCam; vec3 wp(vec2 u,float d){ ve
 
 const SHARPEN = `{ // doostření: zvýrazní drobnosti, ale nepřekročí okolní jas, takže kolem hran nejsou lemy
           vec2 px=1./vec2(textureSize(tC,0)); vec3 m=sq(c), a=sq(texture2D(tC,vU+vec2(px.x,0.)).rgb), b=sq(texture2D(tC,vU-vec2(px.x,0.)).rgb), d=sq(texture2D(tC,vU+vec2(0.,px.y)).rgb), e=sq(texture2D(tC,vU-vec2(0.,px.y)).rgb);
-          vec3 lo=min(m,min(min(a,b),min(d,e))), hi=max(m,max(max(a,b),max(d,e))); m=clamp(m+(m-(a+b+d+e)*.25)*.75,lo,hi); c=m/max(1.-m,1e-3); }`;
+          vec3 lo=min(m,min(min(a,b),min(d,e))), hi=max(m,max(max(a,b),max(d,e))); m=clamp(m+(m-(a+b+d+e)*.25)*.6,lo,hi); c=m/max(1.-m,1e-3); }`;
+
+/**
+ * Vyhlazení hran až po všech efektech. Vyhlazování grafické karty (MSAA) nestačí: stíny v koutech, mlha i velké rozdíly jasu
+ * hrany zase rozbijí. Najde hranu, zjistí, kde schod končí, a posune vzorek; osamocené tečky změkčí.
+ */
+const SMOOTH = `varying vec2 vU; uniform sampler2D tC;
+  vec3 at(vec2 u){ vec3 c=max(textureLod(tC,u,0.).rgb,0.); return c/(1.+c); } float lu(vec3 c){ return sqrt(dot(c,vec3(.299,.587,.114))); } float L(vec2 u){ return lu(at(u)); }
+  void main(){ vec2 px=1./vec2(textureSize(tC,0)); vec3 c=at(vU); float m=lu(c), n=L(vU+vec2(0.,px.y)), s=L(vU-vec2(0.,px.y)), e=L(vU+vec2(px.x,0.)), w=L(vU-vec2(px.x,0.));
+    float hi=max(m,max(max(n,s),max(e,w))), lo=min(m,min(min(n,s),min(e,w))), rg=hi-lo; vec2 u=vU;
+    if(rg>max(.025,hi*.1)){ float ne=L(vU+px), sw=L(vU-px), nw=L(vU+vec2(-px.x,px.y)), se=L(vU+vec2(px.x,-px.y));
+      bool hz=abs(nw+sw-2.*w)+2.*abs(n+s-2.*m)+abs(ne+se-2.*e)>=abs(nw+ne-2.*n)+2.*abs(w+e-2.*m)+abs(sw+se-2.*s);
+      float a=hz?s:w, b=hz?n:e, ga=abs(a-m), gb=abs(b-m), st=hz?px.y:px.x, av; float g=.25*max(ga,gb); if(ga>=gb){ st=-st; av=.5*(a+m); } else av=.5*(b+m);
+      vec2 q=vU+(hz?vec2(0.,st*.5):vec2(st*.5,0.)), of=hz?vec2(px.x,0.):vec2(0.,px.y), p1=q-of, p2=q+of; float e1=L(p1)-av, e2=L(p2)-av, k=1.;
+      for(int i=0;i<9;i++){ bool r1=abs(e1)>=g, r2=abs(e2)>=g; if(r1&&r2) break; k=i<4?1.:i<7?2.:4.; if(!r1){ p1-=of*k; e1=L(p1)-av; } if(!r2){ p2+=of*k; e2=L(p2)-av; } }
+      float d1=hz?vU.x-p1.x:vU.y-p1.y, d2=hz?p2.x-vU.x:p2.y-vU.y, o=((d1<d2?e1:e2)<0.)!=(m<av)?.5-min(d1,d2)/(d1+d2):0.;
+      float sb=clamp(abs((2.*(n+s+e+w)+ne+nw+se+sw)/12.-m)/rg,0.,1.); sb=sb*sb*(3.-2.*sb); o=max(o,sb*sb*.7); u+=hz?vec2(0.,o*st):vec2(o*st,0.); c=at(u); }
+    gl_FragColor=vec4(c/max(1.-c,1e-3),1.); }`;
 
 /** Střední kvalita: jen doostření, bez stínů v koutech a záře */
 export class Sharp {
@@ -65,6 +82,7 @@ export class Post {
       }` });
     this.mMul = new THREE.ShaderMaterial({ uniforms: { tA: { value: this.ao2.texture } }, vertexShader: vert, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, fragmentShader: 'varying vec2 vU; uniform sampler2D tA; void main(){ gl_FragColor=vec4(texture2D(tA,vU).rgb,1.); }' });
     this.flat = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.mCopy = new THREE.ShaderMaterial({ uniforms: { tC: { value: this.main.texture } }, vertexShader: vert, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vU; uniform sampler2D tC; void main(){ vec4 c=texture2D(tC,vU); gl_FragColor=vec4(min(c.rgb,vec3(${ultra ? '9.' : '24.'})),clamp(c.a,0.,1.)); }` }); this.mOut.uniforms.tC.value = this.flat.texture;
+    this.fine = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.mFine = new THREE.ShaderMaterial({ uniforms: { tC: { value: null } }, vertexShader: vert, depthTest: false, depthWrite: false, fragmentShader: SMOOTH });
     if (ultra) this.#ultra();
   }
   #ultra() {
@@ -119,7 +137,7 @@ export class Post {
   get maxScale() { const s = this.r.getDrawingBufferSize(this.size); return Math.max(1, Math.floor(Math.min(1.5, Math.sqrt(8.3e6 / (s.x * s.y))) * 10) / 10); }
   #resize() {
     const s = this.r.getDrawingBufferSize(this.size); if (this.scale !== 1) s.multiplyScalar(this.scale).floor(); if (this.main.width === s.x && this.main.height === s.y) return;
-    this.main.setSize(s.x, s.y); this.flat.setSize(s.x, s.y); const w = Math.max(1, s.x >> 1), h = Math.max(1, s.y >> 1); this.ao.setSize(w, h); this.ao2.setSize(w, h); this.bloom.setSize(w, h); this.U.uPx.value.set(1 / w, 1 / h); if (this.ultra) { this.vol.setSize(w, h); this.vol2.setSize(w, h); this.mix.setSize(s.x, s.y); this.lens.setSize(s.x, s.y); }
+    this.main.setSize(s.x, s.y); this.flat.setSize(s.x, s.y); this.fine.setSize(s.x, s.y); const w = Math.max(1, s.x >> 1), h = Math.max(1, s.y >> 1); this.ao.setSize(w, h); this.ao2.setSize(w, h); this.bloom.setSize(w, h); this.U.uPx.value.set(1 / w, 1 / h); if (this.ultra) { this.vol.setSize(w, h); this.vol2.setSize(w, h); this.mix.setSize(s.x, s.y); this.lens.setSize(s.x, s.y); }
   }
   #pass(mat, target, clear = true) { this.quad.material = mat; this.r.setRenderTarget(target); const a = this.r.autoClear; this.r.autoClear = clear; this.r.render(this.scene, this.cam); this.r.autoClear = a; }
   render(scene, camera, ctx) {
@@ -127,8 +145,8 @@ export class Post {
     this.U.uNF.value.set(camera.near, camera.far); const e = camera.projectionMatrixInverse.elements; this.U.uP.value.set(e[0], e[5]);
     const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
     this.#pass(this.mAO, this.ao); this.#pass(this.mBlur, this.ao2); this.#pass(this.mCopy, this.flat); this.#pass(this.mMul, this.flat, false);
-    const src = this.ultra && ctx ? this.#ultraPasses(camera, ctx) : this.flat; this.mOut.uniforms.tC.value = src.texture;
+    let src = this.ultra && ctx ? this.#ultraPasses(camera, ctx) : this.flat; this.mFine.uniforms.tC.value = src.texture; this.#pass(this.mFine, this.fine); src = this.fine; this.mOut.uniforms.tC.value = src.texture;
     this.bloom.render(r, null, src, 0, false); r.shadowMap.autoUpdate = sh; this.#pass(this.mOut, null); r.setRenderTarget(null);
   }
-  dispose() { for (const t of [this.main, this.flat, this.ao, this.ao2, this.vol, this.vol2, this.mix, this.lens]) t?.dispose(); this.bloom.dispose(); }
+  dispose() { for (const t of [this.main, this.fine, this.flat, this.ao, this.ao2, this.vol, this.vol2, this.mix, this.lens]) t?.dispose(); this.bloom.dispose(); }
 }

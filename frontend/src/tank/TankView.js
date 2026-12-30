@@ -55,7 +55,8 @@ function weather(mat, uni, hasH) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float nn = n3(vL*3.1)*.6 + n3(vL*9.)*.4; gCap = uCap > 0. ? smoothstep(.55,.85, dot(normalize(vNormal), (viewMatrix*vec4(0.,1.,0.,0.)).xyz) + (nn-.5)*.5) * smoothstep(1.-uCap, 1.35-uCap, nn+.25) * (1.-uBurn) : 0.; // sníh na vodorovných plochách
         // odřené hrany až na kov, kolem nich tmavší podklad
-        float ed = min(min(vE.x,vE.y),vE.z), en = n3(vL*17.)*.6+n3(vL*43.)*.4; gEdge = smoothstep(.026,.002, ed+(1.-en)*.05-.004); float pr = smoothstep(.05,.012, ed+(1.-en)*.05);
+        float fine = length(fwidth(vL)), soft = smoothstep(.005,.016,fine); // kolik metrů má jeden bod obrazovky: co je menší, to by v dálce jen blikalo
+        float ed = min(min(vE.x,vE.y),vE.z), en = mix(n3(vL*17.)*.6+n3(vL*43.)*.4, .5, soft*.85); gEdge = smoothstep(.026+fine,.002-fine, ed+(1.-en)*.05-.004) * (1.-.55*soft); float pr = smoothstep(.05+fine,.012-fine, ed+(1.-en)*.05);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.45+vec3(.03,.022,.016), pr*.55); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36,.35,.33)*(.7+en*.5), gEdge*.85);
         // drobná kresba laku zblízka: zrno, škrábance; v dálce zmizí, aby neblikala
         { float px = length(fwidth(vL)), near = smoothstep(.03,.006,px); if (near > 0.) { float g1 = n3(vL*70.), g2 = n3(vL*vec3(24.,170.,24.)), g3 = n3(vL*31.+7.); diffuseColor.rgb *= 1. + near*((g1-.5)*.16 + (g2-.5)*.1*step(.5,g3)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.55, near*smoothstep(.8,.86,n3(vL*vec3(9.,9.,9.)+3.)*.55+g1*.45)); } }
@@ -67,7 +68,8 @@ function weather(mat, uni, hasH) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .42, gEdge); roughnessFactor = mix(roughnessFactor, .97, max(gMud, gBurn)); roughnessFactor = mix(roughnessFactor, max(.3,roughnessFactor*.5), uWet*(1.-gBurn)*(.45+.45*smoothstep(.4,.65,gN)));\nif (gCap > 0.) roughnessFactor = mix(roughnessFactor, .92, gCap);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .85, gEdge); metalnessFactor *= (1. - max(gMud, gBurn)) * (1. - gCap);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); float hb = gN*gMud*.05 + spl*.004*uDirt - gEdge*.004; vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gr = sign(dt)*(dFdx(hb)*r1 + dFdy(hb)*r2); normal = normalize(abs(dt)*normal - gr); } // hroudy bláta mají tvar`)
+        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); float hb = (gN*gMud*.05 + spl*.004*uDirt - gEdge*.004) * (1.-.85*soft); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gr = sign(dt)*(dFdx(hb)*r1 + dFdy(hb)*r2); normal = normalize(abs(dt)*normal - gr);
+          vec3 nx = dFdx(normal), ny = dFdy(normal); roughnessFactor = sqrt(min(1., roughnessFactor*roughnessFactor + min(.45, .6*(dot(nx,nx)+dot(ny,ny))))); /* kde se plocha láme uvnitř jednoho bodu, lesk se rozptýlí */ } // hroudy bláta mají tvar`)
       .replace('#include <lights_physical_fragment>', 'if (gCap > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.84,.9), gCap);\n#include <lights_physical_fragment>');
   };
   mat.customProgramCacheKey = () => `weather${hasH}`;

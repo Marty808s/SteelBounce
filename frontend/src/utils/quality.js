@@ -31,8 +31,8 @@ export function adaptScale(s, fps, max = 1) {
   s.peak = Math.max((s.peak || 0) * 0.9995, fps);
   if (s.scale > max) s.scale = max;
   if (s.scale > 1 || (s.scale === 1 && max > 1 && fps >= 58)) {
-    if (s.scale > 1 && fps < s.peak * 0.88) { s.drop = (s.drop || 0) + 1; s.calm = 0; if (s.drop >= 3) { s.scale = Math.round((s.scale - 0.1) * 10) / 10; s.drop = 0; s.hold = Math.min(240, (s.hold || 6) * 4); } }
-    else { s.drop = 0; s.calm = (s.calm || 0) + 1; if (s.calm >= (s.hold || 6) && fps >= s.peak * 0.94 && s.scale < max) { s.scale = Math.round(Math.min(max, s.scale + 0.1) * 10) / 10; s.calm = 0; } }
+    if (s.scale > 1 && fps < Math.min(s.peak * 0.88, 105)) { s.drop = (s.drop || 0) + 1; s.calm = 0; if (s.drop >= 3) { s.scale = Math.round((s.scale - 0.1) * 10) / 10; s.drop = 0; s.hold = Math.min(240, (s.hold || 6) * 4); } }
+    else { s.drop = 0; s.calm = (s.calm || 0) + 1; if (s.calm >= (s.hold || 6) && fps >= Math.min(s.peak * 0.94, 115) && s.scale < max) { s.scale = Math.round(Math.min(max, s.scale + 0.1) * 10) / 10; s.calm = 0; } }
     return s.scale;
   }
   if (fps < 52) { s.low = (s.low || 0) + 1; s.ok = 0; } else { s.low = 0; s.ok = fps >= 58 ? (s.ok || 0) + 1 : 0; }
