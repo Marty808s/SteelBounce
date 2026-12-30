@@ -8,6 +8,7 @@ import { makeCommand } from "../../frontend/src/tank/TankSim.js";
 import { DIFFICULTY } from "../../frontend/src/ai/AIController.js";
 import { BattleState, TankState } from "./BattleState.js";
 import { accounts } from "../accounts/index.js";
+import { status, type RoomView } from "../status.js";
 
 const MAX_TEAM = 4;
 /** Kolikrát za sekundu se bitva spočítá a pošle její stav; mezi stavy si prohlížeč pohyb dopočítá */
@@ -211,13 +212,22 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.tier = this.state.invite ? 0 : getTank(cleanTank(options?.tank)).tier;
     this.#configure(this.state.invite ? options : { size: options?.size, map: "random", bots: true, coop: false, difficulty: "veteran" });
     this.#newRound();
+    status.rooms.add(this);
     if (this.state.invite) this.setPrivate(true);
     this.clock.setInterval(() => this.#second(), 1000);
     this.clock.setInterval(() => this.#ping(), 2000);
   }
 
+  /** Pro přehled správce a počty online */
+  view(): RoomView {
+    const s = this.state;
+    const humans = this.#humans().filter((p) => this.commands.has(p.id));
+    return { phase: s.phase, map: s.mapId, size: s.size, coop: s.coop, invite: s.invite, humans: humans.map((p) => p.name), bots: s.players.size - this.#humans().length, time: Math.round(this.match?.time ?? 0) };
+  }
+
   onDispose(): void {
     leave(this);
+    status.rooms.delete(this);
     usedCodes.delete(this.state.code);
   }
 
@@ -501,6 +511,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     if (this.match.state !== "running") {
       this.state.phase = "ended";
       this.#payOut();
+      status.battleDone();
       this.clock.setTimeout(() => this.#newRound(), RESET_WAIT);
     }
   }

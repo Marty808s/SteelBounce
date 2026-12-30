@@ -23,6 +23,8 @@ export function openStore(dir: string | null) {
     CREATE TABLE IF NOT EXISTS actions (
       user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, id)
     );
+    CREATE TABLE IF NOT EXISTS admins (user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, battles INTEGER NOT NULL, solo INTEGER NOT NULL, peak INTEGER NOT NULL);
   `);
   const q = {
     byKey: db.prepare("SELECT * FROM users WHERE key = ?"),
@@ -41,6 +43,12 @@ export function openStore(dir: string | null) {
     addAction: db.prepare("INSERT INTO actions (user, id, result, at) VALUES (?, ?, ?, ?)"),
     oldActions: db.prepare("DELETE FROM actions WHERE at < ?"),
     count: db.prepare("SELECT count(*) AS n FROM users"),
+    isAdmin: db.prepare("SELECT 1 FROM admins WHERE user = ?"),
+    addAdmin: db.prepare("INSERT OR IGNORE INTO admins (user) VALUES (?)"),
+    dropAdmin: db.prepare("DELETE FROM admins WHERE user = ?"),
+    addDay: db.prepare("INSERT INTO days (day, battles, solo, peak) VALUES (?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET battles = battles + excluded.battles, solo = solo + excluded.solo, peak = max(peak, excluded.peak)"),
+    days: db.prepare("SELECT day, battles, solo, peak FROM days ORDER BY day DESC LIMIT ?"),
+    totals: db.prepare("SELECT coalesce(sum(battles), 0) AS battles, coalesce(sum(solo), 0) AS solo FROM days"),
   };
   return {
     byKey: (key: string) => q.byKey.get(key) as User | undefined,
@@ -57,6 +65,12 @@ export function openStore(dir: string | null) {
     action: (user: number, id: string) => (q.action.get(user, id) as { result: string } | undefined)?.result,
     addAction: (user: number, id: string, result: string, now: number) => void q.addAction.run(user, id, result, now),
     count: () => (q.count.get() as { n: number }).n,
+    isAdmin: (id: number) => !!q.isAdmin.get(id),
+    setAdmin: (id: number, on: boolean) => void (on ? q.addAdmin : q.dropAdmin).run(id),
+    /** Denní počty: kolik bitev se dohrálo a kolik lidí bylo nejvíc online naráz */
+    addDay: (day: string, battles: number, solo: number, online: number) => void q.addDay.run(day, battles, solo, online),
+    days: (limit: number) => q.days.all(limit) as { day: string; battles: number; solo: number; peak: number }[],
+    totals: () => q.totals.get() as { battles: number; solo: number },
     tidy(now: number, sessionAge: number): void {
       q.oldSessions.run(now - sessionAge);
       q.oldActions.run(now - 7 * 864e5);

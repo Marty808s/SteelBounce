@@ -31,6 +31,7 @@ import { autoTurn } from '../tank/autoTurn.js';
 import { HitXray } from './HitXray.js';
 import { getCamo } from '../progress/camos.js';
 import { PlayerProfile, makeApi } from '../progress/Account.js';
+import { startPresence } from '../multiplayer/Presence.js';
 import { TankThumbs } from './TankThumbs.js';
 import { clamp } from '../utils/math.js';
 import { setLang, tr, inline } from '../i18n.js';
@@ -71,7 +72,7 @@ export class Game {
   }
   async init() {
     await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(); this.menu.root_('main'); if (code) this.menu.open('online', { code }); if (code) this.menu.roomCode = code; } this.loadEl.hidden = true; this.profile.refresh(); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
+    await frame(); this.showroom = new Showroom(this.renderer, this.camera); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(); this.menu.root_('main'); if (code) this.menu.open('online', { code }); if (code) this.menu.roomCode = code; } this.loadEl.hidden = true; this.profile.refresh(); startPresence(this.profile.api, (l) => this.menu.setLive(l)); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   showTank(id, camo = this.profile.camo(id)) { this.showroom?.setTank(id, camo); }
   mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }

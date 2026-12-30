@@ -29,6 +29,11 @@ Když hráč ztratí heslo i záchranný kód, vydá mu nový správce (nápově
 
     sudo bash /opt/steel-bounce/vps/ucet.sh kod JMENO
 
+Stav serveru přímo ve hře (hráči online, bitvy, zátěž, zasekávání): účet označte jako správce, po obnovení
+stránky přibude v hlavní nabídce tlačítko Stav serveru. Slovo `ne` na konci to zase zruší:
+
+    sudo bash /opt/steel-bounce/vps/ucet.sh spravce JMENO
+
 Obnova ze zálohy: zastavit hru (`systemctl stop steel-bounce`), smazat `ucty.db-wal` a `ucty.db-shm`,
 zálohu zkopírovat přes `ucty.db`, nastavit vlastníka `chown steelbounce: ucty.db` a hru zase spustit.
 

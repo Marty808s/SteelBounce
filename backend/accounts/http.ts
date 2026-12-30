@@ -1,6 +1,7 @@
 // Adresy /api/... pro účty. Kontroluje velikost, počet pokusů a převádí chyby na odpovědi.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AccountError, type Accounts } from "./accounts.js";
+import type { Status } from "../status.js";
 
 const MAX_BODY = 64 * 1024;
 const TOO_MANY = "many";
@@ -51,7 +52,7 @@ async function readJson(req: IncomingMessage & { body?: unknown }): Promise<Reco
 
 type Route = (body: Record<string, unknown>, token: string, ip: string) => unknown;
 
-export function accountApi(accounts: Accounts, { dev = false } = {}) {
+export function accountApi(accounts: Accounts, { dev = false, status = null as Status | null } = {}) {
   const register = new Limit(12, 36e5);
   const guess = new Limit(40, 10 * 60_000);
   const perName = new Limit(10, 10 * 60_000);
@@ -72,6 +73,16 @@ export function accountApi(accounts: Accounts, { dev = false } = {}) {
     obnova: (body, _token, ip) => {
       tryName(body, ip);
       return accounts.recover(body);
+    },
+    // kolik lidí hraje; bez přihlášení, proto jen počty
+    online: (body, _token, ip) => {
+      if (body.off) status?.gone(body.id);
+      else status?.seen(body.id, ip);
+      return status?.online() ?? {};
+    },
+    prehled: (_body, token) => {
+      accounts.needAdmin(token);
+      return status?.overview() ?? {};
     },
     stav: (_body, token) => accounts.state(token),
     akce: (body, token) => accounts.act(token, body.list, body.tz),
@@ -112,7 +123,7 @@ export function accountApi(accounts: Accounts, { dev = false } = {}) {
       if (!route) throw new AccountError("request", 404);
       if (req.method !== "POST" || !String(req.headers["content-type"] ?? "").startsWith("application/json")) throw new AccountError("request", 405);
       // stará adresa http://IP nemá šifrování, heslo by šlo po cestě přečíst
-      if (!dev && req.headers["x-forwarded-proto"] === "http") throw new AccountError("off", 403);
+      if (!dev && name !== "online" && req.headers["x-forwarded-proto"] === "http") throw new AccountError("off", 403);
       const ip = addressOf(req);
       busy.hit(ip);
       const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "";

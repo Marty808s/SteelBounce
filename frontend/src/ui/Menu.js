@@ -20,6 +20,7 @@ import { CAMPAIGN, STAR_SHARE, FINALE_CAMO, starsOf } from '../game/campaign.js'
 import { MAPS, getMap } from '../environment/maps/index.js';
 import { DIFFICULTY } from '../ai/AIController.js';
 import { TYPE_ICON } from './typeIcons.js';
+import { serverView } from './ServerView.js';
 import { QUALITY, qualityOf, reachOf } from '../utils/quality.js';
 
 /** Bez HTTPS prohlížeč moderní kopírování nedovolí, proto je tu i starší způsob */
@@ -54,7 +55,7 @@ const stars = (bits) => `<span class="stars">${[1, 2, 4].map((b) => `<i class="$
 const safe = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export class Menu {
   /** api: { settings, change(key, value), sound(kind), start(), resume(), restart(), quit(), mapCanvas(id) } */
-  constructor(root, api) { this.root = root; this.api = api; this.stack = []; addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.current && ['tanks', 'research', 'campaign', 'battle', 'settings', 'about', 'shop', 'missions', 'backup', 'online'].includes(this.current)) { e.stopPropagation(); this.back(); } if (e.code === 'Escape' && this.current === 'lobby') { e.stopPropagation(); this.api.cancelOnline(); } }); }
+  constructor(root, api) { this.root = root; this.api = api; this.stack = []; addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.current && ['tanks', 'research', 'campaign', 'battle', 'settings', 'about', 'shop', 'missions', 'backup', 'online', 'server'].includes(this.current)) { e.stopPropagation(); this.back(); } if (e.code === 'Escape' && this.current === 'lobby') { e.stopPropagation(); this.api.cancelOnline(); } }); }
   hide() { this.root.innerHTML = ''; this.current = null; this.stack = []; this.root.className = ''; }
   open(name, data) { if (this.current && this.current !== name) this.stack.push(this.current); this.#render(name, data); }
   root_(name, data) { this.stack = []; this.current = null; this.#render(name, data); }
@@ -77,12 +78,18 @@ export class Menu {
   #lockText(id) { const t = getTank(id), P = this.api.profile, a = getTank(!P.owns(t.parent) && t.alt && P.owns(t.alt) ? t.alt : t.parent); return P.owns(a.id) ? tr('Potřebuje {t} na úrovni {n}, teď má {m}', { t: a.name, n: NEXT_TANK_LEVEL, m: P.level(a.id) }) : tr('Nejdřív získejte {t}', { t: a.name }); }
 
   /** Kolik denních úkolů je hotových; po splnění všech zmizí */
+  #liveText() { const l = this.live; return !l ? '' : [tr('Online: {n}', { n: num(l.online) }), tr('Bitev: {n}', { n: num(l.battles) }), l.waiting ? tr('Čeká na bitvu: {n}', { n: num(l.waiting) }) : ''].filter(Boolean).map((s) => `<span>${s}</span>`).join(''); }
+  #live() { return `<p class="live">${this.#liveText()}</p>`; }
+  /** Čísla o hráčích online ze serveru; null = server neodpovídá */
+  setLive(l) { this.live = l; const p = this.root.querySelector('.live'); if (p) p.innerHTML = this.#liveText(); }
+  /** Přehled pro správce */
+  server() { return serverView(this.api.account()); }
   #dailyBadge() { const d = this.api.profile.daily(), n = dailyDone(d); return n < d.list.length ? `<em class="new">${tr('dnes {a} z {b}', { a: n, b: d.list.length })}</em>` : ''; }
   main() {
     const s = this.api.settings, t = getTank(s.tank);
     return el(`<div class="main"><header><h1><img class="logo" src="${logo}" alt="Steel Bounce"></h1></header>${this.#money()}
       <nav><button class="play" data-go="battle">${tr('Hrát')}</button><button data-go="campaign">${tr('Kampaň')}<small>${tr('{a} z {b}', { a: CAMPAIGN.filter((m) => this.api.profile.missionStars(m.id) & 1).length, b: CAMPAIGN.length })}</small></button><button data-go="online">${tr('Online hra')}</button><button data-go="tanks">${tr('Garáž')}</button><button data-go="research">${tr('Továrna')}</button></nav>
-      <nav class="more"><button data-do="train">${tr('Výcvik')}${this.api.profile.data.trained ? '' : `<em class="new">+${num(TRAINING_CREDITS)} ${tr('oceli')}</em>`}</button><button data-go="missions">${tr('Úkoly a medaile')}${this.#dailyBadge()}</button><button data-go="shop">${tr('Obchod')}</button><button data-go="settings">${tr('Nastavení')}</button><button data-go="about">${tr('O hře')}</button><button data-go="account">${this.api.account().name ? safe(this.api.account().name) : tr('Přihlásit se')}</button></nav>
+      <nav class="more"><button data-do="train">${tr('Výcvik')}${this.api.profile.data.trained ? '' : `<em class="new">+${num(TRAINING_CREDITS)} ${tr('oceli')}</em>`}</button><button data-go="missions">${tr('Úkoly a medaile')}${this.#dailyBadge()}</button><button data-go="shop">${tr('Obchod')}</button><button data-go="settings">${tr('Nastavení')}</button><button data-go="about">${tr('O hře')}</button><button data-go="account">${this.api.account().name ? safe(this.api.account().name) : tr('Přihlásit se')}</button>${this.api.account().admin ? `<button data-go="server">${tr('Stav serveru')}</button>` : ''}</nav>${this.#live()}
       <aside><h2>${t.name}</h2><p>${tr('{t}. Bojiště: {m}.', { t: tr(t.cls), m: tr(getMap(s.map).name) })}</p>${this.#level(t.id)}${this.#goal()}</aside></div>`);
   }
   /** Kampaň: dvanáct misí a zadání té vybrané */
@@ -179,7 +186,7 @@ export class Menu {
     for (const [id, k] of [['en', 'enemies'], ['al', 'allies']]) { const i = n.querySelector(`#${id}`); i?.addEventListener('input', () => { i.nextElementSibling.textContent = i.value; this.api.change(k, +i.value); }); } return n;
   }
   online(data) {
-    const s = this.api.settings, code = data?.code || this.roomCode || '', n = el(`<div class="pick battle net"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Online hra')}</h1></header><section class="sheet">
+    const s = this.api.settings, code = data?.code || this.roomCode || '', n = el(`<div class="pick battle net"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Online hra')}</h1></header><section class="sheet">${this.#live()}
       <div class="field"><label for="nick">${tr('Uživatelské jméno')}</label><input id="nick" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="${tr('2 až 16 znaků')}"></div>
       <div class="field"><label for="ot">${tr('Tank')}</label>${this.#tankSelect('ot', s.tank)}</div>
       ${data?.error ? `<p class="hint warn">${tr(data.error)}</p>` : ''}

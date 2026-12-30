@@ -666,4 +666,8 @@ export const UI = [
   ['Smrtelný náraz', 'Smrteľný náraz', 'Fatal collision', 'Tödlicher Zusammenstoß', 'Śmiertelne zderzenie'],
   ['Utopil se: {b} ({t})', 'Utopil sa: {b} ({t})', 'Drowned: {b} ({t})', 'Versunken: {b} ({t})', 'Utonął: {b} ({t})'],
   ['Voda zaplavuje motor, vyjeďte! {n} s', 'Voda zaplavuje motor, vyjdite von! {n} s', 'Water is flooding the engine, get out! {n} s', 'Der Motor läuft voll Wasser, raus hier! {n} s', 'Woda zalewa silnik, wyjeżdżajcie! {n} s'],
+  ['Stav serveru', 'Stav servera', 'Server status', 'Serverstatus', 'Stan serwera'],
+  ['Online: {n}', 'Online: {n}', 'Online: {n}', 'Online: {n}', 'Online: {n}'],
+  ['Bitev: {n}', 'Bitiek: {n}', 'Battles: {n}', 'Gefechte: {n}', 'Bitwy: {n}'],
+  ['Čeká na bitvu: {n}', 'Čaká na bitku: {n}', 'Waiting for a battle: {n}', 'Warten auf ein Gefecht: {n}', 'Czeka na bitwę: {n}'],
 ];

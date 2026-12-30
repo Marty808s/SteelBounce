@@ -14,7 +14,7 @@ export class AccountError extends Error {
     super(code);
   }
 }
-export type Login = { token: string; name: string; profile: unknown; recovery?: string };
+export type Login = { token: string; name: string; profile: unknown; admin: boolean; recovery?: string };
 
 export const cleanAccountName = (raw: unknown): string => (typeof raw === "string" ? raw.normalize("NFKC").trim().replace(/\s+/g, " ") : "");
 /** Jména, která se liší jen velikostí písmen, háčky nebo mezerami, patří stejnému hráči */
@@ -22,6 +22,8 @@ export const nameKey = (name: string): string => name.normalize("NFKD").replace(
 
 export class Accounts {
   constructor(private readonly store: Store, private readonly now: () => number = Date.now) {}
+  /** Hráč dohrál bitvu s počítačem */
+  onSolo: (() => void) | null = null;
   /** Porovnává se i při neznámém jménu, ať odpověď trvá stejně dlouho a nejde hádat, kdo má účet */
   private readonly nobody = hashPassword(newToken());
 
@@ -40,7 +42,7 @@ export class Accounts {
     return token;
   }
   private login(user: User): Login {
-    return { token: this.open(user.id), name: user.name, profile: JSON.parse(user.profile) };
+    return { token: this.open(user.id), name: user.name, profile: JSON.parse(user.profile), admin: this.store.isAdmin(user.id) };
   }
 
   async register(input: { name?: unknown; password?: unknown; progress?: unknown; tz?: unknown }): Promise<Login> {
@@ -102,9 +104,13 @@ export class Accounts {
     if (!user) throw new AccountError("session", 401);
     return user;
   }
-  state(token: unknown): { name: string; profile: unknown } {
+  state(token: unknown): { name: string; profile: unknown; admin: boolean } {
     const user = this.need(token);
-    return { name: user.name, profile: JSON.parse(user.profile) };
+    return { name: user.name, profile: JSON.parse(user.profile), admin: this.store.isAdmin(user.id) };
+  }
+  /** Pustí dál jen účet, který majitel serveru označil jako správce (vps/ucet.sh spravce) */
+  needAdmin(token: unknown): void {
+    if (!this.store.isAdmin(this.need(token).id)) throw new AccountError("forbidden", 403);
   }
   signOut(token: unknown): void {
     if (typeof token === "string") this.store.endSession(digest(token));
@@ -133,7 +139,8 @@ export class Accounts {
     const { id } = this.need(token);
     if (!Array.isArray(list) || list.length > MAX_ACTIONS || !list.every((a) => a && typeof a === "object" && typeof a.id === "string" && /^[\w-]{8,40}$/.test(a.id) && typeof a.type === "string")) throw new AccountError("request");
     const now = this.now();
-    return this.store.atomic(() => {
+    let solo = 0;
+    const out = this.store.atomic(() => {
       const user = this.store.byId(id)!;
       const { profile, text } = loadProfile(user.profile, playerClock(now, tz));
       let battle = user.battle ? (JSON.parse(user.battle) as Battle) : null;
@@ -142,12 +149,15 @@ export class Accounts {
         if (done) return { id: action.id, ...(JSON.parse(done) as Outcome) };
         const { battle: next, ...outcome } = perform(profile, action, battle, now);
         if (next !== undefined) battle = next;
+        if (action.type === "reward" && outcome.ok) solo++;
         this.store.addAction(id, action.id, JSON.stringify(outcome), now);
         return { id: action.id, ...outcome };
       });
       this.store.setProfile(id, text(), battle ? JSON.stringify(battle) : null, now);
       return { results, profile: JSON.parse(text()) };
     });
+    for (; solo > 0; solo--) this.onSolo?.();
+    return out;
   }
 
   // ---------- pro online bitvy ----------
@@ -196,6 +206,15 @@ export class Accounts {
     this.store.setSecrets(row.id, row.pass, recoveryDigest(code));
     this.store.endAll(row.id);
     return code;
+  }
+  setAdmin(name: string, on: boolean): boolean {
+    const row = this.store.byKey(nameKey(cleanAccountName(name)));
+    if (row) this.store.setAdmin(row.id, on);
+    return !!row;
+  }
+  /** Denní počty bitev pro přehled správce */
+  get daybook() {
+    return this.store;
   }
   count(): number {
     return this.store.count();

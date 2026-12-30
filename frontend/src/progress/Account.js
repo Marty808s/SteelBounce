@@ -15,30 +15,32 @@ export class PlayerProfile extends Profile {
     try { const s = JSON.parse(storage?.getItem(KEY) || 'null'); if (s?.token && s.name && s.data) { this.queue = Array.isArray(s.queue) ? s.queue : []; this.#enter(s); } } catch { /* poškozený záznam: hráč se přihlásí znovu */ }
   }
   get name() { return this.account?.name || ''; }
+  /** Jen aby se ukázalo tlačítko; data správce hlídá server */
+  get admin() { return !!this.account?.admin; }
   get token() { return this.account?.token || null; }
   /** Bez účtu ukládá postup jako dřív, s účtem jen kopii pro rychlý start */
   save() {
     if (!this.account) { super.save(); return; }
     try { this.disk?.setItem(KEY, JSON.stringify({ ...this.account, data: this.data, queue: this.queue })); } catch { /* úložiště nemusí být dostupné */ }
   }
-  #enter({ token, name, data }) { this.account = { token, name }; this.data = this.sane(data); this.save(); }
+  #enter({ token, name, data, admin }) { this.account = { token, name, admin: !!admin }; this.data = this.sane(data); this.save(); }
   #guest() { this.account = null; this.queue = []; try { this.disk?.removeItem(KEY); } catch { /* nic */ } this.data = new Profile(this.disk, this.now).data; }
   #adopt(profile) { const old = JSON.stringify(this.data); this.data = this.sane(profile); this.save(); if (JSON.stringify(this.data) !== old) this.onChange?.(); }
   get tz() { return this.now().getTimezoneOffset(); }
 
   // ---------- přihlášení ----------
-  async #login(path, body) { const r = await this.api(path, { ...body, tz: this.tz }); this.queue = []; this.lost = false; this.#enter({ token: r.token, name: r.name, data: r.profile }); this.onChange?.(); return r.recovery || null; }
+  async #login(path, body) { const r = await this.api(path, { ...body, tz: this.tz }); this.queue = []; this.lost = false; this.#enter({ token: r.token, name: r.name, data: r.profile, admin: r.admin }); this.onChange?.(); return r.recovery || null; }
   /** Dosavadní postup z tohoto prohlížeče se nahraje do nového účtu. Vrací záchranný kód. */
   register(name, password) { return this.#login('registrace', { name, password, progress: copy(this.data) }); }
   signIn(name, password) { return this.#login('prihlaseni', { name, password }); }
   recover(name, recovery, password) { return this.#login('obnova', { name, recovery, password }); }
-  async changePassword(password, next) { await this.flush(); const r = await this.api('heslo', { password, next }, this.token); this.#enter({ token: r.token, name: r.name, data: r.profile }); return r.recovery; }
+  async changePassword(password, next) { await this.flush(); const r = await this.api('heslo', { password, next }, this.token); this.#enter({ token: r.token, name: r.name, data: r.profile, admin: r.admin }); return r.recovery; }
   async signOut() { await this.flush(); const t = this.token; this.#guest(); this.onChange?.(); await this.api('odhlaseni', {}, t).catch(() => {}); }
   async erase(password) { await this.api('smazani', { password }, this.token); this.#guest(); this.onChange?.(); }
   /** Načte postup ze serveru: při startu hry a po online bitvě */
   async refresh() {
     if (!this.account) return; await this.flush(); if (!this.account || this.queue.length) return;
-    try { const t = this.token, r = await this.api('stav', {}, t); if (t === this.token && !this.queue.length) this.#adopt(r.profile); } catch (e) { this.#failed(e); }
+    try { const t = this.token, r = await this.api('stav', {}, t); if (t === this.token && !this.queue.length) { const was = this.admin; this.account.admin = !!r.admin; this.#adopt(r.profile); if (was !== this.admin) this.onChange?.(); } } catch (e) { this.#failed(e); }
   }
 
   // ---------- akce ----------
@@ -88,6 +90,6 @@ export class PlayerProfile extends Profile {
 /** Dotaz na server. Chyba má `code`, ke kterému má Menu text. */
 export const makeApi = (base, get = (...a) => fetch(...a)) => async (path, body = {}, token = null) => {
   let r, d = null;
-  try { r = await get(`${base}/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) }); d = await r.json(); } catch { /* níž */ }
+  try { r = await get(`${base}/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body), keepalive: !!body.off, signal: AbortSignal.timeout(15000) }); d = await r.json(); } catch { /* níž */ }
   if (r?.ok && d) return d; throw Object.assign(new Error(d?.error || 'offline'), { code: d?.error || 'offline' });
 };
