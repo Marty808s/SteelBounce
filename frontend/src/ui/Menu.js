@@ -2,7 +2,7 @@
 import { spotBase } from '../game/spotting.js';
 import { layoutTree } from './factoryTree.js';
 import { tr, tankDesc, inline, locale, lang, LANGS } from '../i18n.js';
-import { LOGIN, MAIL, STAGE, YEAR, bugLink, secretLogin, versionText } from '../version.js';
+import { LOGIN, MAIL, OPERATOR, STAGE, YEAR, bugLink, secretLogin, versionText } from '../version.js';
 import licence from '../assets/licence.txt?raw';
 import logo from '../assets/logo/steel-bounce.svg';
 import { TREE, PREMIUM, NATIONS, getTank } from '../tank/TankRegistry.js';
@@ -39,7 +39,7 @@ const SERIES = ['', 'A', 'B', 'C', 'D', 'E'];
 const FLAG = {
   cs: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><path fill="#fff" d="M0 0h30v10H0z"/><path fill="#d7141a" d="M0 10h30v10H0z"/><path fill="#11457e" d="M0 0l15 10L0 20z"/></svg>',
   de: '<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path d="M0 0h30v6H0z"/><path fill="#d00" d="M0 6h30v6H0z"/><path fill="#ffce00" d="M0 12h30v6H0z"/></svg>',
-  su: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><path fill="#c8201c" d="M0 0h30v20H0z"/><path fill="none" stroke="#ffd400" stroke-width="1.1" d="M7 2.6l1.2 3h3.1L8.8 7.5l1 3L7 8.7l-2.8 1.8 1-3-2.5-1.9h3.1z"/></svg>',
+  su: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><path fill="#c8201c" d="M0 0h30v20H0z"/><path fill="#ffd400" d="M0 14h30v2H0z"/></svg>',
   us: `<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path fill="#fff" d="M0 0h30v18H0z"/><path fill="#b22234" d="${[0, 1, 2, 3, 4, 5, 6].map((i) => `M0 ${(i * 36 / 13).toFixed(2)}h30v1.38H0z`).join('')}"/><path fill="#3c3b6e" d="M0 0h12.5v9.7H0z"/><path fill="#fff" d="${[0, 1, 2, 3].map((y) => [0, 1, 2, 3, 4].map((x) => `M${1.2 + x * 2.3} ${1.2 + y * 2.2}h.9v.9h-.9z`).join('')).join('')}"/></svg>`,
   gb: '<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path fill="#012169" d="M0 0h30v18H0z"/><path stroke="#fff" stroke-width="3.6" d="M0 0l30 18M30 0L0 18"/><path stroke="#c8102e" stroke-width="1.5" d="M0 0l30 18M30 0L0 18"/><path stroke="#fff" stroke-width="6" d="M15 0v18M0 9h30"/><path stroke="#c8102e" stroke-width="3.4" d="M15 0v18M0 9h30"/></svg>',
 };
@@ -269,7 +269,7 @@ export class Menu {
   /** Jaké údaje hra ukládá. Když se změní, co server zapisuje, musí se změnit i tenhle text. */
   privacy() {
     const L = [
-      [tr('Kdo hru provozuje'), tr('Steel Bounce je nezávislá hra ve zkušební verzi. S čímkoli kolem svých údajů se ozvěte na info@steelbounce.com.')],
+      [tr('Kdo hru provozuje'), tr('Hru Steel Bounce provozuje a za údaje odpovídá {name}. S čímkoli kolem svých údajů se ozvěte na info@steelbounce.com.', { name: OPERATOR })],
       [tr('Bez účtu'), tr('Postup, nastavení a přezdívka zůstávají jen ve vašem prohlížeči. V online bitvě server zpracuje přezdívku a hru, ale po bitvě si je neukládá. Přezdívku uvidí ostatní hráči.')],
       [tr('S účtem'), tr('Na server se uloží zvolené jméno, otisk hesla a záchranného kódu, postup ve hře a kdy jste účet založili a naposledy hráli. Samotné heslo ani kód neznáme. E-mail, skutečné jméno ani věk nechceme.')],
       [tr('IP adresa'), tr('Webový server si jako každý jiný zapisuje, z jaké adresy a kdy se kdo připojil. Slouží to k ochraně před útoky a k hledání chyb a maže se to po 14 dnech.')],

@@ -1,6 +1,7 @@
 {
     "name": "steel-bounce",
     "private": true,
+    "license": "UNLICENSED",
     "workspaces": [
         "frontend",
         "backend"

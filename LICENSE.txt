@@ -1,0 +1,17 @@
+Steel Bounce
+© 2026 Steel Bounce. Všechna práva vyhrazena.
+
+Zdrojový kód, modely, textury, zvuky, texty a logo smíte bez svolení autorů jen prohlížet.
+Kopírovat, upravovat, šířit ani provozovat je bez svolení nesmíte.
+
+Cizí součásti (three.js, Colyseus, písma a další) mají vlastní licence,
+jejich texty jsou v souboru frontend/src/assets/licence.txt.
+
+---
+
+© 2026 Steel Bounce. All rights reserved.
+The source code, models, textures, sounds, texts and logo are published for viewing only.
+Copying, modifying, distributing or running them requires permission from the authors.
+Third-party components keep their own licences, see frontend/src/assets/licence.txt.
+
+Kontakt / Contact: info@steelbounce.com

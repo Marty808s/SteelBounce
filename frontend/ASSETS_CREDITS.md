@@ -81,6 +81,7 @@ vlastní syntézou. Hra neobsahuje cizí obrázky ani nahrávky.
 | Název | Autor | Odkaz | Licence | Podmínky |
 |---|---|---|---|---|
 | three.js | autoři three.js | https://threejs.org | MIT | komerční použití povoleno, zachovat text licence |
+| Colyseus SDK, @colyseus/schema, msgpackr, ws | Endel Dreyer, Kris Zyp, autoři ws | https://colyseus.io | MIT | komerční použití povoleno, zachovat text licence |
 | Vite (jen vývoj) | autoři Vite | https://vite.dev | MIT | není součástí hry |
 | Sofia Sans, Sofia Sans Extra Condensed | Lettersoup | https://fontsource.org/fonts/sofia-sans | SIL OFL 1.1 | komerční použití povoleno, písmo nelze prodávat samostatně |
 | Anton (jen nápis v logu) | The Anton Project Authors | https://github.com/googlefonts/AntonFont | SIL OFL 1.1 | komerční použití povoleno, soubor písma je jen v `tools/logo` |
