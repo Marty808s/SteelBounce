@@ -1,6 +1,6 @@
 // LT-7 Rys – nýtovaný lehký tank se čtyřmi velkými koly, pokračovatel předválečné školy.
 export default {
-  id: 'rys', type: 'light', nation: 'cs', tier: 2, parent: 'vosa', price: 14000, name: 'LT-7 Rys', cls: 'Lehký tank',
+  id: 'rys', type: 'light', nation: 'cs', name: 'LT-7 Rys', cls: 'Lehký tank',
   desc: 'Nýtovaný lehký tank na čtyřech velkých kolech, chlouba předválečných továren. Tenký pancíř, rychlá palba: vítězí pohybem a palbou do boků.',
   dims: { length: 5.6, width: 2.7, height: 2.25 },
   stats: { hp: 990, speed: 17.5, reverse: 7, accel: 8.5, brake: 15, turnRate: 1.15, mass: 16 },

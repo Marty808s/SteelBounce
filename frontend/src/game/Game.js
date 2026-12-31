@@ -57,7 +57,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 2200); this.rig = new ThirdPersonCamera(this.camera); this.audio = new AudioSystem(); this.audio.volume = this.settings.volume; this.audio.musicVolume = this.settings.music; this.audio.wantMusic = true; this.input = new Input(canvas); this.hud = new Hud(hud); this.touch = new TouchControls(hud, this.input, () => { if (this.state === 'play') { this.audio.click('ok'); this.pause(); } }); this.setTouch(device.touch); this.topo = new Map(); this.cmd = makeCommand(); this.aim = new THREE.Vector3(); this.state = 'menu';
     this.menu = new Menu(menu, {
       settings: this.settings, sound: (k) => { this.audio.unlock(); this.audio.click(k); }, change: (k, v) => this.change(k, v), allowStorage, mapCanvas: (id) => this.mapCanvas(id), onScreen: (n) => { this.showroom?.setScreen(n); if (n !== 'tanks') this.showTank(this.settings.tank); },
-      profile: this.profile, account: () => this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id),
+      profile: this.profile, account: () => this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id), thumbCut: (id) => this.thumbs.cut(id),
       backup: () => this.profile.backup(), restore: (t) => { if (!this.profile.restore(t)) return false; if (!this.profile.owns(this.settings.tank)) this.change('tank', 'vosa'); this.showTank(this.settings.tank); return true; },
       tryCamo: (id, c) => this.showTank(id, getCamo(c)),
       setCamo: (id, c) => { const ok = this.profile.setCamo(id, c); if (ok) this.showTank(id); return ok; },

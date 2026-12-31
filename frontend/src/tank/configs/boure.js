@@ -1,6 +1,6 @@
 // ST-3 Bouře – střední tank: šikmá svařovaná korba a dlouhá věž s nabíjecím bubnem vzadu.
 export default {
-  id: 'boure', type: 'medium', nation: 'cs', tier: 3, parent: 'vichr', alt: 'rys', price: 42000, name: 'ST-3 Bouře', cls: 'Střední tank',
+  id: 'boure', type: 'medium', nation: 'cs', name: 'ST-3 Bouře', cls: 'Střední tank',
   desc: 'Poválečný střední tank s protáhlou věží, kde munici podává nabíjecí buben. Všestranný stroj, který šikmým čelem dobře odráží střely.',
   dims: { length: 6.4, width: 3.2, height: 2.4 },
   stats: { hp: 1250, speed: 13.5, reverse: 6, accel: 5.8, brake: 12, turnRate: 0.9, mass: 32 },

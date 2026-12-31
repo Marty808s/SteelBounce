@@ -25,12 +25,12 @@ test('bez účtu se nic neposílá a postup zůstane v prohlížeči', () => {
 });
 test('registrace nahraje postup, nákup projde a po odhlášení se vrátí postup z prohlížeče', async () => {
   const d = disk(), s = server(), P = new PlayerProfile(d, s.api); rich(P); assert.equal(await P.register('Pepa', 'heslo'), 'KOD'); assert.equal(P.name, 'Pepa'); assert.equal(P.credits, 60000);
-  assert.ok(P.buyTank('rys')); await P.flush(); assert.equal(s.profile.credits, 46000); assert.equal(P.credits, 46000); assert.equal(P.queue.length, 0); P.addGold(999); assert.equal(P.gold, 0); assert.equal(P.restore(new Profile(null).backup()), false);
+  assert.ok(P.buyTank('rys')); await P.flush(); assert.equal(s.profile.credits, 54500); assert.equal(P.credits, 54500); assert.equal(P.queue.length, 0); P.addGold(999); assert.equal(P.gold, 0); assert.equal(P.restore(new Profile(null).backup()), false);
   await P.signOut(); assert.equal(P.name, ''); assert.equal(P.credits, 60000); assert.ok(!P.owns('rys')); assert.ok(!d.m.has('steel-bounce.ucet'));
 });
 test('výpadek: akce počká, přežije zavření stránky a nezapočítá se dvakrát', async () => {
   const d = disk(), s = server(), P = new PlayerProfile(d, s.api); rich(P); await P.register('Pepa', 'heslo'); s.down = true; assert.ok(P.buyTank('rys')); await P.flush(); assert.ok(P.offline); assert.equal(P.queue.length, 1);
-  const Q = new PlayerProfile(d, s.api); assert.equal(Q.name, 'Pepa'); assert.ok(Q.owns('rys')); s.down = false; s.dropAnswer = true; await Q.flush(); assert.equal(Q.queue.length, 1, 'odpověď se ztratila'); await Q.flush(); assert.equal(Q.queue.length, 0); assert.equal(s.profile.credits, 46000); assert.equal(Q.credits, 46000); assert.ok(!Q.offline);
+  const Q = new PlayerProfile(d, s.api); assert.equal(Q.name, 'Pepa'); assert.ok(Q.owns('rys')); s.down = false; s.dropAnswer = true; await Q.flush(); assert.equal(Q.queue.length, 1, 'odpověď se ztratila'); await Q.flush(); assert.equal(Q.queue.length, 0); assert.equal(s.profile.credits, 54500); assert.equal(Q.credits, 54500); assert.ok(!Q.offline);
 });
 test('přepsaný postup server opraví, neplatné přihlášení hráče odhlásí', async () => {
   const d = disk(), s = server(), P = new PlayerProfile(d, s.api); rich(P); await P.register('Pepa', 'heslo'); let n = 0, out = 0; P.onChange = () => n++; P.onSignedOut = () => out++;

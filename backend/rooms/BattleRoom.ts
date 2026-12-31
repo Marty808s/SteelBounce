@@ -3,7 +3,7 @@ import { Vector3 } from "three";
 import { Match, TICK } from "../../frontend/src/game/Match.js";
 import { sharedMapData } from "../../frontend/src/environment/MapData.js";
 import { MAPS, getMap } from "../../frontend/src/environment/maps/index.js";
-import { TREE, getTank } from "../../frontend/src/tank/TankRegistry.js";
+import { TREE, getTank, tierBand } from "../../frontend/src/tank/TankRegistry.js";
 import { makeCommand } from "../../frontend/src/tank/TankSim.js";
 import { DIFFICULTY } from "../../frontend/src/ai/AIController.js";
 import { BattleState, TankState } from "./BattleState.js";
@@ -139,7 +139,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   last = 0;
   /** Zakladatel nechce čekat na zbylé hráče */
   early = false;
-  /** Rychlá hra je jen pro jednu sérii: v simulacích vyšší série vyhrála skoro vždycky. 0 = bez omezení (pozvaní) */
+  /** Rychlá hra spojuje dvojice sousedních stupňů (1 a 2, 3 a 4, …); tady je ten nižší. 0 = bez omezení (pozvaní) */
   tier = 0;
 
   messages = {
@@ -211,7 +211,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   onCreate(options: JoinOptions): void {
     this.roomId = this.state.code = newCode();
     this.state.invite = !!options?.invite;
-    this.tier = this.state.invite ? 0 : getTank(cleanTank(options?.tank)).tier;
+    this.tier = this.state.invite ? 0 : tierBand(getTank(cleanTank(options?.tank)).tier);
     this.#configure(this.state.invite ? options : { size: options?.size, map: "random", bots: true, coop: false, difficulty: "veteran" });
     this.#newRound();
     status.rooms.add(this);
@@ -273,9 +273,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.#remove(client.sessionId);
   }
 
-  /** Patří tank do série, pro kterou je místnost? */
+  /** Patří tank do dvojice stupňů, pro kterou je místnost? */
   #fits(tank: string): boolean {
-    return !this.tier || getTank(tank).tier === this.tier;
+    return !this.tier || tierBand(getTank(tank).tier) === this.tier;
   }
 
   #isHost(client: Client): boolean {
@@ -439,7 +439,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     const s = this.state;
     const humans = this.#humans();
     const tier = Math.round(humans.reduce((sum, p) => sum + getTank(p.tank).tier, 0) / humans.length);
-    const pool = shuffled(TREE.filter((t) => t.tier === tier && t.type !== "spg"));
+    const pools = new Map<number, ReturnType<typeof getTank>[]>();
+    const poolOf = (k: number) => pools.get(k) ?? pools.set(k, shuffled(TREE.filter((t) => t.tier === k && t.type !== "spg"))).get(k)!;
+    const added: { row: TankState; tier: number }[] = [];
     const names = shuffled(NAMES.filter((name) => !humans.some((p) => p.name === name)));
     let n = 0;
     for (const team of [0, 1]) {
@@ -451,10 +453,26 @@ export class BattleRoom extends Room<{ state: BattleState }> {
         row.bot = true;
         row.team = team;
         row.name = names[n % names.length] ?? `Bot ${n + 1}`;
-        row.tank = (pool[n % pool.length] ?? getTank("vosa")).id;
-        s.players.set(row.id, row);
+        added.push({ row, tier });
       }
     }
+    // Rychlá hra míchá dva sousední stupně: komu chybí silnější hráč, dostane silnější posádku počítače
+    if (this.tier) {
+      const sum = (team: number) => humans.filter((p) => p.team === team).reduce((a, p) => a + getTank(p.tank).tier, 0) + added.filter((b) => b.row.team === team).reduce((a, b) => a + b.tier, 0);
+      for (let i = 0; i < 16; i++) {
+        const gap = sum(0) - sum(1), weak = gap > 0 ? 1 : 0;
+        if (!gap) break;
+        const up = added.find((b) => b.row.team === weak && b.tier === this.tier), down = added.find((b) => b.row.team !== weak && b.tier > this.tier);
+        if (up) up.tier++;
+        else if (down) down.tier--;
+        else break;
+      }
+    }
+    added.forEach(({ row, tier: k }, i) => {
+      const pool = poolOf(k);
+      row.tank = (pool[i % pool.length] ?? getTank("vosa")).id;
+      s.players.set(row.id, row);
+    });
   }
 
   #begin(): void {

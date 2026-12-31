@@ -1,11 +1,12 @@
 // Nabídky: hlavní menu, výběr tanku a mapy, příprava bitvy, nastavení, pauza, výsledek.
 import { spotBase } from '../game/spotting.js';
-import { layoutTree } from './factoryTree.js';
+import { layoutTree, pathTo, colX, W, H } from './factoryTree.js';
+import { TIERS } from '../tank/ranks.js';
 import { tr, tankDesc, inline, locale, lang, LANGS } from '../i18n.js';
 import { LOGIN, MAIL, OPERATOR, STAGE, YEAR, bugLink, secretLogin, versionText } from '../version.js';
 import licence from '../assets/licence.txt?raw';
 import logo from '../assets/logo/steel-bounce.svg';
-import { TREE, PREMIUM, NATIONS, getTank } from '../tank/TankRegistry.js';
+import { TREE, PREMIUM, NATIONS, getTank, tierBand } from '../tank/TankRegistry.js';
 import { TYPES, TYPE_ORDER } from '../tank/configs/define.js';
 import { UPGRADES, MAX_STEP, applyUpgrades } from '../progress/upgrades.js';
 import { MAX_LEVEL, NEXT_TANK_LEVEL, DIFF_BONUS } from '../progress/Profile.js';
@@ -36,7 +37,6 @@ const kmh = (v) => Math.round(v * 3.6);
 const num = (n) => Math.round(n).toLocaleString(locale());
 /** Fotky map (vyrábí je tools/make-map-photos.py) */
 const PHOTOS = Object.fromEntries(Object.entries(import.meta.glob('../assets/maps/*.webp', { import: 'default', eager: true })).map(([p, u]) => [p.split('/').pop().replace('.webp', ''), u])), mapPhoto = (id) => PHOTOS[id] || '';
-const SERIES = ['', 'A', 'B', 'C', 'D', 'E'];
 const FLAG = {
   cs: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><path fill="#fff" d="M0 0h30v10H0z"/><path fill="#d7141a" d="M0 10h30v10H0z"/><path fill="#11457e" d="M0 0l15 10L0 20z"/></svg>',
   de: '<svg class="flag" viewBox="0 0 30 18" aria-hidden="true"><path d="M0 0h30v6H0z"/><path fill="#d00" d="M0 6h30v6H0z"/><path fill="#ffce00" d="M0 12h30v6H0z"/></svg>',
@@ -46,6 +46,7 @@ const FLAG = {
 };
 
 /** Chrom: leštěná matice. Ocel: ingot. */
+const LOCK = '<svg class="padlock" viewBox="0 0 20 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" d="M5 11V7a5 5 0 0 1 10 0v4"/><rect x="2" y="10" width="16" height="12" rx="2" fill="currentColor"/></svg>';
 const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><path fill="#7f98a8" d="M7 2h10l6 10-6 10H7L1 12z"/><path fill="#dbe9f0" d="M7 2h10l6 10H1z"/><path fill="#f8fcfe" d="M8.2 4h7.6l1.5 2.5H6.7z"/><circle cx="12" cy="12" r="5" fill="#33434e"/><path fill="none" stroke="#a9c0cc" stroke-width="1.2" d="M8.3 14.4a4.4 4.4 0 0 0 7.4 0"/></svg>';
 const STEEL = '<svg class="coin" viewBox="0 0 26 24" aria-hidden="true"><path fill="#8d979c" d="M6 6h14l5 13H1z"/><path fill="#c9d1d4" d="M8 4h10l2 4H6z"/><path fill="#5f696e" d="M1 19h24v2.5H1z"/><path fill="#e8743b" d="M9.5 11h7l1.2 3.5H8.3z"/></svg>';
 const GLYPH = { bounce: 'M4 7l8 9 8-10M20 6h-4.5M20 6v4.5', hunter: 'M12 4v5M12 15v5M4 12h5M15 12h5M12 11.5v1', crusher: 'M6 6l12 12M18 6L6 18', sniper: 'M12 12m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M12 11.5v1', david: 'M12 19V5M6 11l6-6 6 6', conqueror: 'M7 20V4l11 4-11 4.5', untouched: 'M12 4l7 2.5V12c0 4-3 6.5-7 8-4-1.5-7-4-7-8V6.5z', brink: 'M4 13h4l2-6 4 11 2-5h4', mechanic: 'M7 17l6-6M13 11a3.8 3.8 0 0 1 5-5l-2.5 2.5 1 1 2.5-2.5a3.8 3.8 0 0 1-5 5', demolition: 'M5 20V10l4 2-1-5 4 3 3-6 4 7v9z' };
@@ -53,6 +54,8 @@ const medalIcon = (m) => `<svg class="medal" viewBox="0 0 60 84" aria-hidden="tr
 /** Rozmístění hal na výkresu továrny: sloupec a řada. Sousední haly spojují koleje. */
 /** Krátké jméno bez označení: „LT-3 Vosa“ → „Vosa“ */
 const short = (t) => t.name.split(' ').pop();
+/** Stupně, které online jezdí spolu, třeba „3 a 4“ */
+const band = (id) => { const a = tierBand(getTank(id).tier); return `${a}–${a + 1}`; };
 const stars = (bits) => `<span class="stars">${[1, 2, 4].map((b) => `<i class="${bits & b ? 'on' : ''}">★</i>`).join('')}</span>`;
 
 const safe = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -80,7 +83,7 @@ export class Menu {
     return `<div class="lvl"><b>${tr('Úroveň {n}', { n: p.level })}</b><i style="--v:${p.k}"></i><span>${p.level === MAX_LEVEL ? tr('nejvyšší') : tr('{a} / {b} zkušeností', { a: num(p.have), b: num(p.need) })}</span></div>`;
   }
   /** Proč tank ještě nejde koupit */
-  #lockText(id) { const t = getTank(id), P = this.api.profile, a = getTank(!P.owns(t.parent) && t.alt && P.owns(t.alt) ? t.alt : t.parent); return P.owns(a.id) ? tr('Potřebuje {t} na úrovni {n}, teď má {m}', { t: a.name, n: NEXT_TANK_LEVEL, m: P.level(a.id) }) : tr('Nejdřív získejte {t}', { t: a.name }); }
+  #lockText(id) { const t = getTank(id), P = this.api.profile, a = getTank(P.from(id).sort((p, q) => P.level(q) - P.level(p))[0] || t.parent); return P.owns(a.id) ? tr('Potřebuje {t} na úrovni {n}, teď má {m}', { t: a.name, n: NEXT_TANK_LEVEL, m: P.level(a.id) }) : tr('Nejdřív získejte {t}', { t: a.name }); }
 
   /** Kolik denních úkolů je hotových; po splnění všech zmizí */
   #liveText() { const l = this.live; return !l ? '' : [tr('Online: {n}', { n: num(l.online) }), tr('Bitev: {n}', { n: num(l.battles) }), l.waiting ? tr('Čeká na bitvu: {n}', { n: num(l.waiting) }) : ''].filter(Boolean).map((s) => `<span>${s}</span>`).join(''); }
@@ -126,24 +129,40 @@ export class Menu {
     const t = getTank(g.step), bar = (l, v, k) => `<span class="gb"><em>${l}</em><i style="--v:${k}"></i><b>${v}</b></span>`;
     return `<${tag} class="goal ${g.ready ? 'ready' : ''}" ${tag === 'button' ? `data-goal-open="${t.id}"` : ''}><small>${g.ready ? tr('Jde postavit') : g.step === g.id ? tr('Stavíte') : tr('Cíl {t}, nejdřív', { t: short(getTank(g.id)) })}</small><strong>${t.name}</strong>${bar(tr('{t}, úroveň', { t: short(getTank(g.from)) }), `${g.level} / ${NEXT_TANK_LEVEL}`, g.xp)}${bar(tr('Ocel'), `${num(Math.min(P.credits, g.price))} / ${num(g.price)}`, g.steel)}</${tag}>`;
   }
-  /** Továrna: výkres závodu jednoho národa. Vlevo začíná první tank, doprava přibývají série a linie se větví. */
+  /** Panel v továrně: tank pod myší, bez najetí ten, na který hráč šetří */
+  #about(id) {
+    if (!id) return this.#goal(); const P = this.api.profile, t = getTank(id), bar = (l, v, k) => `<span class="gb"><em>${l}</em><i style="--v:${k}"></i><b>${v}</b></span>`, box = (cls, small, bars) => `<div class="goal ${cls}"><small>${small}</small><strong>${t.name}</strong>${bars}</div>`;
+    if (P.owns(id)) { const q = P.progress(id); return box('ready', tr('Postaveno'), bar(tr('Úroveň {n}', { n: q.level }), q.level === MAX_LEVEL ? '' : `${num(q.have)} / ${num(q.need)}`, q.k)); }
+    if (t.premium) return box('', tr('Stupeň {r}', { r: t.tier }), bar(tr('Chrom'), `${num(Math.min(P.gold, t.gold))} / ${num(t.gold)}`, Math.min(1, P.gold / t.gold)));
+    const g = P.plan(id), st = P.tankState(id), small = st === 'buyable' ? tr('Jde postavit') : st === 'poor' ? tr('Chybí ocel') : tr('Zamčeno'); if (g?.step !== id) return box('', small, `<span class="gb"><em>${this.#lockText(id)}</em></span>`);
+    return box(g.ready ? 'ready' : '', small, bar(tr('{t}, úroveň', { t: short(getTank(g.from)) }), `${g.level} / ${NEXT_TANK_LEVEL}`, g.xp) + bar(tr('Ocel'), `${num(Math.min(P.credits, g.price))} / ${num(g.price)}`, g.steel));
+  }
+  /** Továrna: výkres závodu jednoho národa. Vlevo začíná první tank, každý druh má svůj řádek a sloupce jsou stupně 1 až 8. */
   research(nation) {
-    const P = this.api.profile; nation = this.nation = nation || this.nation || getTank(this.api.settings.tank).nation; const list = TREE.filter((t) => t.nation === nation), own = list.filter((t) => P.owns(t.id)).length, L = layoutTree(list), goal = P.goal(this.api.settings.tank);
-    const X = (c) => 100 + 200 * c, Y = (r) => 36 + (r + 0.5) * 504 / L.rows, HW = 78, track = (d, on) => `<g class="rail ${on ? 'on' : ''}"><path class="ties" d="${d}"/><path class="steel" d="${d}"/><path class="gap" d="${d}"/></g>`;
-    const rail = (a, b, on) => { const [c0, r0] = L.at.get(a), [c1, r1] = L.at.get(b), x = X(c1) - HW - (getTank(b).alt === a ? 31 : 14); return track(r0 === r1 ? `M${X(c0) + HW} ${Y(r0)}H${X(c1) - HW}` : `M${X(c0) + HW} ${Y(r0)}H${x}V${Y(r1)}H${X(c1) - HW}`, on); };
-    const rails = []; for (const t of list) for (const q of [t.alt, t.parent]) if (q && !(q === t.alt && L.at.get(q)[0] < L.at.get(t.id)[0] - 1)) rails.push([P.owns(t.id) || (P.owns(q) && P.tankState(t.id) !== 'locked'), q, t.id]); rails.sort((a, b) => a[0] - b[0]);
-    const ends = L.last.filter(([t]) => t.tier < 5).map(([t, r]) => `<path class="later" d="M${X(t.tier - 1) + HW + 8} ${Y(r)}H990"/>`).join('');
+    const P = this.api.profile; nation = this.nation = nation || this.nation || getTank(this.api.settings.tank).nation; const list = TREE.filter((t) => t.nation === nation), extra = PREMIUM.filter((t) => t.nation === nation), own = list.filter((t) => P.owns(t.id)).length, L = layoutTree(list), goal = P.goal(this.api.settings.tank);
+    const pc = (v, of) => `${(v / of * 100).toFixed(3)}%`, line = (p) => p.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('');
+    const lit = (q) => (q.to ? P.owns(q.to) || P.tankState(q.to) !== 'locked' : list.some((t) => t.parent && t.type === q.type && P.owns(t.id)));
+    const rails = L.tracks.map((q) => ({ ...q, on: lit(q) })).sort((a, b) => a.on - b.on).map((q) => `<g class="rail ${q.on ? 'on' : ''}" data-rail="${q.to || `:${q.type}`}">${['ties', 'steel', 'gap'].map((k) => `<path class="${k}" d="${line(q.points)}"/>`).join('')}</g>`).join('');
     const n = el(`<div class="pick factory"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Továrna')}</h1>${this.#money()}</header>
       <div class="nats">${Object.entries(NATIONS).map(([c, q]) => `<button data-n="${c}" aria-pressed="${c === nation}">${FLAG[c]}<b>${tr(q.name)}</b></button>`).join('')}</div>
-      <div class="plan" style="--rows:${L.rows}"><svg viewBox="0 0 1000 540" preserveAspectRatio="none" aria-hidden="true">${ends}${rails.map(([on, a, b]) => rail(a, b, on)).join('')}</svg><div class="cols">${[1, 2, 3, 4, 5].map((k) => `<span>${tr('Série {r}', { r: SERIES[k] })}</span>`).join('')}</div><div class="halls"></div>
+      <div class="plan"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${L.later.map(([x, y, to]) => `<path class="later" d="M${x} ${y}H${to}"/>`).join('')}${rails}</svg>
+        ${Array.from({ length: TIERS }, (_, i) => `<span class="tierno" style="left:${pc(colX(i + 1), W)}" title="${tr('Stupeň {r}', { r: i + 1 })}">${i + 1}</span>`).join('')}${L.gaps.map(([x, y]) => `<button class="slot ${x > 900 ? 'edge' : ''}" style="left:${pc(x, W)};top:${pc(y, H)}" data-tip="${tr('Připravujeme')}" aria-label="${tr('Připravujeme')}"><i></i></button>`).join('')}
+        ${L.labels.map((q) => `<span class="line" style="left:${pc(q.x, W)};top:${pc(q.y, H)};width:${pc(q.w, W)}">${TYPE_ICON[q.type]}<b>${tr(TYPES[q.type].plural)}</b></span>`).join('')}<div class="halls"></div>
         <div class="howto"><b>${tr('Jak se staví nový tank')}</b><p>${tr('Zkušenosti z bitev zvedají úroveň tanku. Od úrovně 2 jdou stavět vylepšení, na úrovni {n} se rozjede další hala. Obojí stojí ocel.', { n: NEXT_TANK_LEVEL })}</p></div>
-        <div class="foot">${this.#goal()}<p>${tr('Haly v provozu')}: <b>${tr('{a} z {b}', { a: own, b: list.length })}</b></p></div></div></div>`), box = n.querySelector('.halls');
-    for (const t of list) {
-      const st = P.tankState(t.id), [c, r] = L.at.get(t.id), g = st === 'locked' ? P.plan(t.id) : null, near = g?.step === t.id;
-      const line = { owned: () => tr('Úroveň {n}', { n: P.level(t.id) }), buyable: () => tr('Koupit za {n}', { n: num(t.price) }), poor: () => tr('Chybí {n} oceli', { n: num(t.price - P.credits) }), locked: () => (near ? tr('{t}: úroveň {a} ze {b}', { t: short(getTank(g.from)), a: g.level, b: NEXT_TANK_LEVEL }) : tr('Nejdřív {t}', { t: short(getTank(t.parent)) })) }[st]();
-      const k = st === 'poor' ? P.credits / t.price : near ? g.xp : 0, b = el(`<button class="hall ${st} ${t.id === goal ? 'aim' : ''}" style="--c:${c};--r:${r}"><i class="roof"></i><b>${t.name}</b><span class="ser">${TYPE_ICON[t.type]}</span><span class="pic"></span><span class="st" style="--v:${k}">${line}</span></button>`);
-      b.querySelector('.pic').append(this.api.thumb(t.id)); b.title = st === 'locked' ? this.#lockText(t.id) : tankDesc(t); b.addEventListener('click', () => { this.api.sound('ok'); this.open('tanks', t.id); }); box.append(b);
-    }
+        <div class="foot"><div class="about">${this.#about()}</div><p>${tr('Haly v provozu')}: <b>${tr('{a} z {b}', { a: own, b: list.length })}</b></p></div></div>
+      <div class="extra">${extra.length ? `<h2>${tr('Prémiové tanky')}</h2>` : ''}<ul class="key"><li class="owned"><i></i>${tr('Postaveno')}</li><li class="buyable"><i></i>${tr('Jde postavit')}</li><li class="poor"><i></i>${tr('Chybí ocel')}</li><li class="locked"><i>${LOCK}</i>${tr('Zamčeno')}</li></ul></div></div>`), box = n.querySelector('.halls'), prem = n.querySelector('.extra');
+    const card = (t, style) => {
+      const st = P.tankState(t.id), level = P.level(t.id), price = t.premium ? `${num(t.gold)} ${COIN}` : `${num(P.price(t.id))} ${STEEL}`;
+      const text = st === 'owned' ? `${tr('Postaveno')}<span class="dots">${[1, 2, 3, 4].map((k) => `<i class="${k <= level ? 'on' : ''}"></i>`).join('')}</span>` : `${st === 'locked' ? LOCK : ''}${price}`;
+      // proužek u ceny ukazuje jediné: kolik oceli už hráč na tank má. Zamčený tank ho nemá
+      const have = st === 'poor' && !t.premium ? Math.min(1, P.credits / P.price(t.id)) : 0;
+      const b = el(`<button class="hall ${st} ${t.id === goal ? 'aim' : ''}" data-hall="${t.id}" style="${style}"><i class="roof"></i><b>${short(t)}${t.premium ? `<em>${tr('Stupeň {r}', { r: t.tier })}</em>` : ''}</b><span class="pic"></span><span class="st" style="--v:${have}">${text}</span></button>`);
+      b.querySelector('.pic').append(this.api.thumbCut(t.id)); b.title = `${t.name}. ${st === 'owned' ? `${tr('Úroveň {n}', { n: level })}. ${tankDesc(t)}` : st === 'locked' ? this.#lockText(t.id) : st === 'poor' && !t.premium ? tr('Chybí {n} oceli', { n: num(P.price(t.id) - P.credits) }) : tankDesc(t)}`; b.addEventListener('click', () => { this.api.sound('ok'); this.open('tanks', t.id); }); return b;
+    };
+    for (const t of list) { const c = L.cards.get(t.id); box.append(card(t, `left:${pc(c.x, W)};top:${pc(c.y, H)};width:${pc(c.w, W)};height:${pc(c.h, H)}`)); } for (const t of extra) prem.querySelector('.key').before(card(t, ''));
+    // po najetí se rozsvítí celá cesta od prvního tanku
+    const about = n.querySelector('.about'), show = (id) => { about.innerHTML = this.#about(id); about.querySelector('[data-goal-open]')?.addEventListener('click', (e) => this.open('tanks', e.currentTarget.dataset.goalOpen)); const way = id && !getTank(id).premium ? pathTo(id, list) : [], row = way.length > 1 ? `:${getTank(id).type}` : ''; n.querySelector('.plan').classList.toggle('way', way.length > 1); for (const h of box.children) h.classList.toggle('path', way.includes(h.dataset.hall)); for (const r of n.querySelectorAll('[data-rail]')) { const on = way.includes(r.dataset.rail) || r.dataset.rail === row; r.classList.toggle('path', on); if (on) r.parentNode.append(r); } };
+    for (const h of n.querySelectorAll('[data-hall]')) { for (const k of ['pointerenter', 'focus']) h.addEventListener(k, () => show(h.dataset.hall)); for (const k of ['pointerleave', 'blur']) h.addEventListener(k, () => show(null)); }
     n.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { this.api.sound('ok'); const k = this.stack; this.#render('research', b.dataset.n); this.stack = k; }));
     return n;
   }
@@ -158,9 +177,9 @@ export class Menu {
       const act = q.state === 'max' ? `<span class="done">${tr('Hotovo')}</span>` : q.state === 'locked' ? `<span class="done">${tr('od úrovně {n}', { n: q.level })}</span>` : `<button data-up="${k}" ${q.state === 'poor' ? `disabled title="${tr('Nemáte dost oceli')}"` : ''}>${num(q.cost)}</button>`;
       return `<li><div><b>${tr(u.name)}</b><span>${tr(u.effect)}</span></div><span class="dots" title="${q.step} / ${MAX_STEP}">${dots}</span>${act}</li>`;
     }).join('');
-    const action = own ? '' : base.premium ? `<button class="play" data-buy ${st === 'poor' ? 'disabled' : ''}>${tr('Koupit za {n}', { n: num(base.gold) })} ${COIN}</button>${st === 'poor' ? `<p class="lock">${tr('Chybí {n} chromu', { n: num(base.gold - P.gold) })}.</p>` : ''}` : st === 'locked' ? `<p class="lock">${this.#lockText(id)}.</p>` : `<button class="play" data-buy ${st === 'poor' ? 'disabled' : ''}>${tr('Koupit za {n}', { n: num(base.price) })}</button>${st === 'poor' ? `<p class="lock">${tr('Chybí {n} oceli', { n: num(base.price - P.credits) })}.</p>` : ''}`;
+    const action = own ? '' : base.premium ? `<button class="play" data-buy ${st === 'poor' ? 'disabled' : ''}>${tr('Koupit za {n}', { n: num(base.gold) })} ${COIN}</button>${st === 'poor' ? `<p class="lock">${tr('Chybí {n} chromu', { n: num(base.gold - P.gold) })}.</p>` : ''}` : st === 'locked' ? `<p class="lock">${this.#lockText(id)}.</p>` : `<button class="play" data-buy ${st === 'poor' ? 'disabled' : ''}>${tr('Koupit za {n}', { n: num(P.price(id)) })}</button>${st === 'poor' ? `<p class="lock">${tr('Chybí {n} oceli', { n: num(P.price(id) - P.credits) })}.</p>` : ''}`;
     const n = el(`<div class="pick garage"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Garáž')}</h1><button class="back" data-go="research">${tr('Továrna')}</button>${this.#money()}</header>
-      <section class="sheet"><h2>${t.name}</h2><h3>${FLAG[t.nation]}${TYPE_ICON[t.type]}${tr('Série {r}', { r: SERIES[t.tier] })}, ${inline(tr(t.cls))}${t.premium ? `<em class="prem">${tr('Prémiový, +40 % oceli')}</em>` : ''}</h3><p>${tankDesc(t)}</p>${own ? this.#level(id) : action}${own || base.premium ? '' : P.goal(s.tank) === id ? `<p class="aimed">${tr('Na tenhle tank teď šetříte')}</p>` : `<button class="aimset" data-aim>${tr('Dát jako cíl')}</button>`}<table>
+      <section class="sheet"><h2>${t.name}</h2><h3>${FLAG[t.nation]}${TYPE_ICON[t.type]}${tr('Stupeň {r}', { r: t.tier })}, ${inline(tr(t.cls))}${t.premium ? `<em class="prem">${tr('Prémiový, +40 % oceli')}</em>` : ''}</h3><p>${tankDesc(t)}</p>${own ? this.#level(id) : action}${own || base.premium ? '' : P.goal(s.tank) === id ? `<p class="aimed">${tr('Na tenhle tank teď šetříte')}</p>` : `<button class="aimset" data-aim>${tr('Dát jako cíl')}</button>`}<table>
       ${row(tr('Životy'), t.stats.hp, t.stats.hp / 3000, t.stats.hp > base.stats.hp)}${row(tr('Poškození'), g.damage, g.damage / 600, g.damage > bg.damage)}${row(tr('Průbojnost'), `${g.penetration} mm`, g.penetration / 290, g.penetration > bg.penetration)}${row(tr('Nabíjení'), `${cz(g.reload.toFixed(1))} s`, 2.05 / g.reload, g.reload < bg.reload)}${row(tr('Pancíř korby'), `${a.hull.front}/${a.hull.side}/${a.hull.rear}`, a.hull.front / 290, a.hull.front > base.armor.hull.front)}${row(tr('Pancíř věže'), `${a.turret.front}/${a.turret.side}/${a.turret.rear}`, a.turret.front / 290, a.turret.front > base.armor.turret.front)}${row(tr('Rychlost'), `${kmh(t.stats.speed)} km/h`, t.stats.speed / 19.6, t.stats.speed > base.stats.speed)}${row(tr('Otáčení věže'), t.turret.limit ? `±${Math.round(t.turret.limit * 57.3)}°` : tr('dokola'), t.turret.limit ? t.turret.limit / Math.PI : 1, false)}${row(tr('Viditelnost'), `${spotBase(t)} m`, spotBase(t) / 280, false)}</table><small>${tr('Pancíř: čelo/bok/záď v milimetrech')}. ${tr('Viditelnost: z jaké dálky vás za jízdy odhalí soupeř, menší číslo je lepší.')}</small></section>
       ${own ? `<section class="sheet ups"><h2>${tr('Vylepšení')}</h2><ul>${ups}</ul><h2 class="sub">${tr('Kamufláž')}</h2><div class="camos">${[{ id: '', name: 'Původní nátěr', paint: { colors: ['#6b6f42', '#8a7a48', '#4b5534'] } }, ...CAMOS].map((c) => `<button data-c="${c.id}" aria-pressed="${(this.fit ?? (P.camo(id)?.id || '')) === c.id}" style="--a:${c.paint.colors[0]};--b:${c.paint.colors[1]};--c:${c.paint.colors[2]}" ><i></i><span>${tr(c.name)}</span><small>${!c.id ? tr('zdarma') : P.ownsCamo(c.id) ? tr('máte') : c.credits == null ? tr('za kampaň') : num(c.credits)}</small></button>`).join('')}</div>${this.#fitting()}</section>` : ''}
       <div class="tabs">${P.owned().filter((q) => q.nation === t.nation).map((q) => `<button data-t="${q.id}" aria-pressed="${q.id === id}"><b>${q.name}</b><span>${tr('Úroveň {n}', { n: P.level(q.id) })}</span></button>`).join('')}</div></div>`);
@@ -208,7 +227,7 @@ export class Menu {
       <h2 class="sub">${tr('Rychlá hra')}</h2>
       <div class="field"><label>${tr('Počet hráčů')}</label><div class="seg">${[1, 2, 3, 4].map((k) => `<button data-n="${k}" aria-pressed="${k === s.teamSize}">${k} v ${k}</button>`).join('')}</div></div>
       <p class="hint">${tr('Hraje se s kýmkoli, kdo zrovna čeká. Když se do půl minuty nesejde dost lidí, volná místa doplní počítač.')}</p>
-      <p class="hint">${tr('Proti sobě jezdí jen tanky stejné série. Teď hledáte bitvu série {s}.', { s: `<b class="qser">${SERIES[getTank(s.tank).tier]}</b>` })}</p>
+      <p class="hint">${tr('Potkají se jen tanky ze sousedních stupňů. Teď hledáte bitvu pro stupně {s}.', { s: `<b class="qser">${band(s.tank)}</b>` })}</p>
       <p class="hint">${tr('Vylepšení z garáže tu neplatí, aby to bylo fér: každý jede se základní podobou svého tanku.')}</p>
       <button class="play" data-join>${tr('Hledat bitvu')}</button>
       <h2 class="sub">${tr('Hrát s kamarády')}</h2>
@@ -217,13 +236,13 @@ export class Menu {
     const go = (how) => { const name = this.api.account().name || this.api.setUsername(nick.value); if (name.length < 2) { nick.focus(); nick.classList.add('bad'); let w = n.querySelector('.warn'); if (!w) { w = el('<p class="hint warn"></p>'); n.querySelector('.sub').before(w); } w.textContent = tr('Zadejte jméno o délce 2 až 16 znaků'); return; } this.roomCode = ''; this.api.sound('start'); this.api.online(how); };
     const join = () => { const c = cleanCode(box.value); if (c.length < 5) { box.focus(); box.classList.add('bad'); return; } go({ code: c }); };
     nick.addEventListener('input', () => { this.api.setUsername(nick.value); nick.classList.remove('bad'); }); box.addEventListener('input', () => { box.value = cleanCode(box.value); this.roomCode = box.value; box.classList.remove('bad'); });
-    n.querySelector('#ot').addEventListener('change', (e) => { this.api.change('tank', e.target.value); n.querySelector('.qser').textContent = SERIES[getTank(e.target.value).tier]; }); n.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => this.#set('teamSize', +b.dataset.n, true)));
+    n.querySelector('#ot').addEventListener('change', (e) => { this.api.change('tank', e.target.value); n.querySelector('.qser').textContent = band(e.target.value); }); n.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => this.#set('teamSize', +b.dataset.n, true)));
     n.querySelector('[data-join]').addEventListener('click', () => go({})); n.querySelector('[data-create]').addEventListener('click', () => go({ invite: true })); n.querySelector('[data-code]').addEventListener('click', join);
     nick.addEventListener('keydown', (e) => { if (e.key === 'Enter') (box.value ? join : () => go({}))(); }); box.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
     return n;
   }
-  /** tier = jen tanky téhle série */
-  #tankSelect(id, on, tier = 0) { return `<select id="${id}">${this.api.profile.owned().filter((t) => !tier || t.tier === tier).map((t) => `<option value="${t.id}" ${t.id === on ? 'selected' : ''}>${t.name}, ${inline(tr(t.cls))}</option>`).join('')}</select>`; }
+  /** tier = jen tanky, které jezdí online spolu s tímto stupněm */
+  #tankSelect(id, on, tier = 0) { return `<select id="${id}">${this.api.profile.owned().filter((t) => !tier || tierBand(t.tier) === tierBand(tier)).map((t) => `<option value="${t.id}" ${t.id === on ? 'selected' : ''}>${t.name}, ${inline(tr(t.cls))}</option>`).join('')}</select>`; }
   /** Čekárna. d = stav místnosti ze serveru; volby mění jen zakladatel. */
   lobby(d) {
     const map = getMap(d.mapId), me = d.players.find((p) => p.me), edit = d.invite && d.host && !d.wait;
@@ -234,7 +253,7 @@ export class Menu {
     const n = el(`<div class="pick battle net room"><header><button class="back" data-cancel>${tr('Odejít')}</button><h1>${d.invite ? tr('Místnost') : `${d.size} v ${d.size}`}</h1></header><section class="sheet">
       ${d.invite ? `<div class="code"><span>${tr('Kód pro kamarády')}</span><b>${d.code}</b><button data-copy>${tr('Zkopírovat odkaz')}</button></div>` : ''}
       <div class="teams">${team(0)}${team(1)}</div>
-      <div class="field"><label for="lt">${tr('Váš tank')}</label>${this.#tankSelect('lt', me?.tank, d.invite || !me ? 0 : getTank(me.tank).tier)}</div>${d.invite && !d.coop && new Set(d.players.map((p) => getTank(p.tank).tier)).size > 1 ? `<p class="hint warn">${tr('Pozor, jsou tu tanky různých sérií. Vyšší série skoro vždycky vyhraje.')}</p>` : ''}
+      <div class="field"><label for="lt">${tr('Váš tank')}</label>${this.#tankSelect('lt', me?.tank, d.invite || !me ? 0 : getTank(me.tank).tier)}</div>${d.invite && !d.coop && Math.max(...d.players.map((p) => getTank(p.tank).tier)) - Math.min(...d.players.map((p) => getTank(p.tank).tier)) > 1 ? `<p class="hint warn">${tr('Pozor, jsou tu tanky vzdálených stupňů. Vyšší stupeň skoro vždycky vyhraje.')}</p>` : ''}
       ${d.invite ? `<div class="field"><label>${tr('Hraje se')}</label>${seg('coop', [[false, tr('Tým proti týmu')], [true, tr('Spolu proti počítači')]], d.coop)}</div>
       <div class="field"><label>${tr('Počet hráčů')}</label>${seg('size', [1, 2, 3, 4].map((k) => [k, `${k} v ${k}`]), d.size)}</div>
       <div class="field"><label>${tr('Volná místa')}</label>${seg('bots', [[true, tr('doplní počítač')], [false, tr('zůstanou prázdná')]], d.bots)}</div>
@@ -265,8 +284,8 @@ export class Menu {
   shop() {
     const P = this.api.profile, n = el(`<div class="pick shop"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Obchod')}</h1>${this.#money()}</header>
       <section class="sheet"><h2>${tr('Chrom')}</h2><p>${tr('Chrom se v bitvách nezískává. Kupují se za něj prémiové tanky.')}</p><ul>${PACKS.map((p) => `<li>${COIN}<b>${num(p.gold)}</b><button disabled>${p.price && canCheckout() ? p.price : tr('Zatím nejde koupit')}</button></li>`).join('')}</ul>${TEST_MODE && !P.name ? `<div class="test"><b>${tr('Zkušební režim')}</b><p>${tr('Placení ještě není spuštěné. Na vyzkoušení si chrom přidejte zdarma.')}</p><button class="play" data-test>${tr('Přidat {n} na zkoušku', { n: num(TEST_GOLD) })}</button></div>` : ''}</section>
-      <section class="prems"><p class="how">${tr('Prémiové tanky vydělávají o 40 % víc oceli. Nejsou silnější než ostatní tanky své série.')}</p><div class="cards"></div></section></div>`), box = n.querySelector('.cards');
-    for (const t of PREMIUM) { const own = P.owns(t.id), b = el(`<button class="card ${own ? 'owned' : ''}"><span class="pic"></span><b>${t.name}</b><span class="info">${FLAG[t.nation]}${tr('Série {r}', { r: SERIES[t.tier] })}, ${inline(tr(t.cls))}</span><span class="st">${own ? tr('V garáži') : `${num(t.gold)} ${COIN}`}</span></button>`); b.firstElementChild.append(this.api.thumb(t.id)); b.addEventListener('click', () => { this.api.sound('ok'); this.open('tanks', t.id); }); box.append(b); }
+      <section class="prems"><p class="how">${tr('Prémiové tanky vydělávají o 40 % víc oceli. Nejsou silnější než ostatní tanky svého stupně.')}</p><div class="cards"></div></section></div>`), box = n.querySelector('.cards');
+    for (const t of PREMIUM) { const own = P.owns(t.id), b = el(`<button class="card ${own ? 'owned' : ''}"><span class="pic"></span><b>${t.name}</b><span class="info">${FLAG[t.nation]}${tr('Stupeň {r}', { r: t.tier })}, ${inline(tr(t.cls))}</span><span class="st">${own ? tr('V garáži') : `${num(t.gold)} ${COIN}`}</span></button>`); b.firstElementChild.append(this.api.thumb(t.id)); b.addEventListener('click', () => { this.api.sound('ok'); this.open('tanks', t.id); }); box.append(b); }
     n.querySelector('[data-test]')?.addEventListener('click', () => { P.addGold(TEST_GOLD); this.api.sound('start'); const k = this.stack; this.#render('shop'); this.stack = k; }); return n;
   }
   /** Jaké údaje hra ukládá. Když se změní, co server zapisuje, musí se změnit i tenhle text. */
@@ -371,7 +390,7 @@ export class Menu {
     return el(`<div class="center result ${state}"><h1>${T[0]}</h1><p>${M ? `${tr(M.def.name)}: ` : ''}${cap}</p>${M ? `<ul class="aims">${[{ t: tr(M.def.task), b: 1 }, ...M.def.bonus.map((q, i) => ({ t: tr(q.text, q.values), b: 2 << i }))].map((q) => `<li class="${M.bits & q.b ? 'on' : ''}"><i>★</i><span>${q.t}</span></li>`).join('')}</ul>${M.camo ? `<p class="newlvl">${tr('Kampaň je dokončená. V garáži čeká kamufláž Broušená ocel.')}</p>` : ''}` : ''}<div class="gain"><div><b>+${num(r.xp)}</b><span>${tr('zkušeností')}</span></div><div><b>+${num(r.credits + r.bonus + (M?.credits || 0))}</b><span>${M?.credits ? tr('oceli, z toho {n} za misi', { n: num(M.credits) }) : r.bonus ? tr('oceli, z toho {n} za úkoly a medaile', { n: num(r.bonus) }) : tr('oceli')}</span></div></div>${this.#goal('div')}${r.medals.length || r.missions.length || r.daily.length ? `<div class="earned">${r.medals.map((m) => `<div title="${tr(m.text)}">${medalIcon(m)}<b>${tr(m.name)}</b></div>`).join('')}${r.missions.map((m) => `<div class="quest"><b>${tr('Úkol splněn')}</b><span>${tr(m.text)}</span></div>`).join('')}${r.daily.map((m) => `<div class="quest"><b>${tr('Denní úkol splněn')}</b><span>${tr(m.text)}</span></div>`).join('')}${r.dailyAll ? `<div class="quest"><b>${tr('Všechny denní úkoly')}</b><span>${tr('{n} oceli', { n: `+${num(DAILY_ALL)}` })}</span></div>` : ''}</div>` : ''}${this.#level(tank.id)}${r.after > r.before ? `<p class="newlvl">${tr('{t} má novou úroveň {n}.', { t: tank.name, n: r.after })} ${this.#news(tank.id, r)}</p>` : ''}<table><tr><th>${tr('Skóre')}</th><td>${num(stats.score)}</td></tr><tr><th>${tr('Zničené tanky')}</th><td>${tr('{a} z {b}', { a: kills, b: foes })}</td></tr><tr><th>${tr('Způsobené poškození')}</th><td>${stats.damage}</td></tr><tr><th>${tr('Výstřely a přesnost')}</th><td>${stats.shots}, ${acc} %</td></tr><tr><th>${tr('Průstřely')}</th><td>${stats.pens}</td></tr><tr><th>${tr('Odražené střely')}</th><td>${stats.bounced}</td></tr><tr><th>${tr('Doba boje')}</th><td>${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}</td></tr></table><nav>${M ? `<button class="play" data-do="toCampaign">${tr('Kampaň')}</button><button data-do="restart">${tr('Hrát znovu')}</button>` : `<button class="play" data-do="restart">${online ? tr('Zpět do místnosti') : tr('Hrát znovu')}</button>`}<button data-do="garage">${tr('Garáž')}</button><button data-do="quit">${tr('Hlavní menu')}</button></nav></div>`);
   }
   #news(id, r) {
-    const next = TREE.filter((t) => (t.parent === id || t.alt === id) && !this.api.profile.owns(t.id)).map((t) => t.name);
+    const next = TREE.filter((t) => this.api.profile.from(t.id).includes(id) && !this.api.profile.owns(t.id)).map((t) => t.name);
     if (next.length && r.before < NEXT_TANK_LEVEL && r.after >= NEXT_TANK_LEVEL) return tr('V továrně jde postavit: {t}.', { t: next.join(', ') });
     return [2, 3, 5].some((l) => l >  r.before && l  <= r.after) ? tr('V garáži čekají nová vylepšení.') : '';
   }

@@ -4,7 +4,7 @@
 import { Client } from '@colyseus/sdk';
 import { FAR, Match, TICK } from '../game/Match.js';
 import { reviveEvent } from './protocol.js';
-import { getTank } from '../tank/TankRegistry.js';
+import { getTank, tierBand } from '../tank/TankRegistry.js';
 import { OnlineSync, copyRow } from './Sync.js';
 import { SERVER_URL } from './online.js';
 import { tr } from '../i18n.js';
@@ -57,7 +57,7 @@ export class OnlineSession {
   /** Rychlá hra (size), nová místnost pro pozvané (invite), nebo připojení kódem (code) */
   static async connect({ name, token = null, tz = 0, tank, size = 1, code = null, invite = null }) {
     const client = new Client(SERVER_URL), me = { name, tank, ...(token ? { token, tz } : {}) };
-    const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size, tier: getTank(tank).tier }));
+    const room = await (code ? client.joinById(code, me) : invite ? client.create('battle', { ...me, ...invite, invite: true }) : client.joinOrCreate('battle', { ...me, size, tier: tierBand(getTank(tank).tier) }));
     room.onMessage('ping', () => room.send('pong')); // server si měří odezvu
     if (!room.state?.players) await new Promise((resolve) => room.onStateChange.once(resolve));
     return room;

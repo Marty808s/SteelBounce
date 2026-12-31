@@ -115,7 +115,7 @@ export function detail(k, gear, model) {
     const low = gear.wheels[0].y + gear.wheels[0].r * 0.9, outer = gear.trackX - gear.trackWidth * 0.2, sideOk = { min: outer };
     for (const [name, s] of [['left', 1], ['right', -1]]) { const f = hull[name], U = (z) => -s * z; // na levém boku míří u dozadu
       if (!ownHull) {
-        const mid = T[1] - 0.3; if (s > 0 || cfg.tier > 2) for (const len of [3.2, 2.7, 2.2, 1.7]) if (f.put(U(0.1), mid, len, 0.13, D.cable(len), { Ru: 1, Rv: 0.4, ...sideOk })) break;
+        const mid = T[1] - 0.3; if (s > 0 || cfg.tier > 4) for (const len of [3.2, 2.7, 2.2, 1.7]) if (f.put(U(0.1), mid, len, 0.13, D.cable(len), { Ru: 1, Rv: 0.4, ...sideOk })) break;
         if (N.rods && s < 0) for (const len of [2.4, 1.9, 1.5]) if (f.put(U(-0.2), mid - 0.1, len, 0.17, D.rods(len), { Ru: 1, Rv: 0.4, ...sideOk })) break;
         for (const [i, t] of N.tools.entries()) if ((i % 2 ? -1 : 1) === s) f.put(U(L * (0.45 - i * 0.28)), mid, t === 'crow' ? 1.16 : t === 'spade' ? 1.06 : t === 'saw' ? 1.02 : t === 'cutters' ? 0.6 : 0.8, t === 'spade' || t === 'saw' ? 0.23 : 0.2, D[t], { Ru: 1.3, Rv: 0.45, ...sideOk });
         if (N.tins && s > 0) f.put(U(-L * 0.4), mid, 0.6, 0.34, D.tins(3), { Ru: 1.2, Rv: 0.4, ...sideOk });

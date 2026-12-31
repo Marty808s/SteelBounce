@@ -1,6 +1,6 @@
 // LT-3 Vosa – malý nýtovaný tank z počátku větve.
 export default {
-  id: 'vosa', type: 'light', nation: 'cs', tier: 1, parent: null, price: 0, name: 'LT-3 Vosa', cls: 'Lehký tank',
+  id: 'vosa', type: 'light', nation: 'cs', name: 'LT-3 Vosa', cls: 'Lehký tank',
   desc: 'Drobný nýtovaný tank, se kterým začínáte. Slabé dělo dohání rychlým nabíjením, před silnějšími soupeři uhýbejte.',
   dims: { length: 4.5, width: 2.2, height: 2.25 },
   stats: { hp: 620, speed: 13.5, reverse: 5, accel: 6.5, brake: 12, turnRate: 1.1, mass: 10 },

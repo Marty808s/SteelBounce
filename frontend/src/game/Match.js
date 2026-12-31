@@ -4,7 +4,7 @@
 import { smokeClouds, SMOKE_WAIT } from './smoke.js';
 import { Vector3 } from 'three';
 import { DROWN, TankSim, GRAVITY, SHELLS, makeCommand } from '../tank/TankSim.js';
-import { getTank, tanksAround } from '../tank/TankRegistry.js';
+import { getTank, tanksBetween, tierSpan } from '../tank/TankRegistry.js';
 import { applyUpgrades } from '../progress/upgrades.js';
 import { AIController, DIFFICULTY } from '../ai/AIController.js';
 import { collapseObject } from '../environment/objectDefs.js';
@@ -72,7 +72,7 @@ export class Match {
       this.playerId ??= t.id;
     }
     this.guns = [0, 0]; // nejvýš jedno dělostřelectvo řízené počítačem na stranu
-    this.squads = new Map(); const T0 = getTank(humans[0].tank).tier; this.pool = NO_BASE.concat('defend').includes(mode) && mode !== 'destroy' ? this.squad(T0, this.difficulty.tiers) : tanksAround(T0, this.difficulty.tiers); // soupeři podobné síly
+    this.squads = new Map(); this.span = tierSpan(getTank(humans[0].tank).tier, this.difficulty.tiers, seed * 0.618 % 1); const [lo, hi] = this.span; this.pool = NO_BASE.concat('defend').includes(mode) && mode !== 'destroy' ? this.squad(lo, hi) : tanksBetween(lo, hi); // soupeři podobné síly, nikdo o víc než 2 stupně
     const names = [...NAMES].sort(() => this.rng() - 0.5);
     this.names = names; this.born = 0; this.foesTotal = 0;
     const near = start || (mode === 'defend' ? [this.base.x, this.base.z, 1.57] : null), first = mode === 'survival' ? 0 : mode === 'giant' ? Math.min(2, enemies - 1) : mode === 'defend' ? Math.max(1, Math.round(enemies * 0.5)) : enemies;
@@ -87,8 +87,8 @@ export class Match {
 
   // ---------- pomůcky pro pravidla režimů ----------
   /** Pět typů tanků, ze kterých se v režimech s posilami skládají soupeři (nejvýš jedno dělostřelectvo) */
-  squad(tier, up) {
-    const k = `${tier}/${up}`; if (this.squads.has(k)) return this.squads.get(k); const L = tanksAround(tier, up).map((t) => [this.rng(), t]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), out = [];
+  squad(lo, hi) {
+    const k = `${lo}/${hi}`; if (this.squads.has(k)) return this.squads.get(k); const L = tanksBetween(lo, hi).map((t) => [this.rng(), t]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), out = [];
     for (const t of L) if (out.length < 5 && (t.type !== 'spg' || !out.some((q) => q.type === 'spg'))) out.push(t); if (out.every((t) => t.type === 'spg')) out.push(getTank('vosa')); this.squads.set(k, out); return out;
   }
   /** Typy, které ještě můžou přijet */

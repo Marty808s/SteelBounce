@@ -1,6 +1,6 @@
 // TT-9 Hradba – těžký tank: lomená příď, široká litá věž s dlouhým týlem.
 export default {
-  id: 'hradba', type: 'heavy', nation: 'cs', tier: 4, parent: 'tvrz', alt: 'boure', price: 95000, name: 'TT-9 Hradba', cls: 'Těžký tank',
+  id: 'hradba', type: 'heavy', nation: 'cs', name: 'TT-9 Hradba', cls: 'Těžký tank',
   desc: 'Pojízdná pevnost s lomenou přídí a mohutnou litou věží. Čelo odolá většině děl, ale pomalý podvozek a zranitelný zadek trestají chyby.',
   dims: { length: 7.2, width: 3.65, height: 2.65 },
   stats: { hp: 1950, speed: 8.6, reverse: 3.6, accel: 3.2, brake: 9, turnRate: 0.6, mass: 62 },

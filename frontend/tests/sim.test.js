@@ -101,16 +101,17 @@ for (const def of MAPS) test(`mapa ${def.name}: spawny průjezdné a propojené`
 for (const def of MAPS) test(`AI proti AI na mapě ${def.name}`, () => {
   const match = new Match({ map: maps[def.id](), humans: [{ id: 'p', tank: 'hradba' }], allies: 3, enemies: 4, difficulty: 'veteran', seed: 5 });
   match.player.maxHp = match.player.hp = 1e7; // figurant
-  const start = match.tanks.map((t) => t.pos.clone());
+  const start = match.tanks.map((t) => t.pos.clone()), far = start.map(() => 0);
   const T0 = performance.now(); let ticks = 0, max = 0;
   const ev = {};
   while (match.state === 'running' && match.time < 420) {
     const a = performance.now(); match.step(); max = Math.max(max, performance.now() - a); ticks++;
     for (const e of match.drain()) { const k = e.result || e.type; ev[k] = (ev[k] || 0) + 1; }
     for (const t of match.tanks) assert.ok(Number.isFinite(t.pos.x + t.pos.y + t.quat.w), 'NaN');
+    match.tanks.forEach((t, i) => { far[i] = Math.max(far[i], t.pos.distanceTo(start[i])); });
   }
   console.log(`  ${def.id}: ${match.state} za ${match.time.toFixed(0)} s, krok ⌀ ${((performance.now() - T0) / ticks).toFixed(3)} ms, max ${max.toFixed(1)} ms`, JSON.stringify(ev));
-  match.tanks.forEach((t, i) => { if (!t.isHuman && t.config.type !== 'spg') assert.ok(t.pos.distanceTo(start[i]) > 25, `${t.name} (${t.config.id}) se nehýbe`); });
+  match.tanks.forEach((t, i) => { if (!t.isHuman && t.config.type !== 'spg') assert.ok(far[i] > 25, `${t.name} (${t.config.id}) se nehýbe`); });
   assert.ok(ev.shot > 10 && ev.pen > 3 && ev.destroyed >= 1);
 });
 

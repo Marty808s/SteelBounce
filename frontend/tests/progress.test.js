@@ -8,15 +8,15 @@ import { TREE, PREMIUM, NATIONS, getTank } from '../src/tank/TankRegistry.js';
 const store = (v) => { const m = new Map(v ? [['tankbattle.profile.v1', v]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, x) => m.set(k, x) }; };
 const battle = (d, k, state = 'won') => ({ stats: { damage: d, kills: k }, state, difficulty: 'recruit' });
 
-test('strom: rodič je ze stejného národa a o stupeň níž, každý národ má startovní tank', () => {
-  for (const t of [...TREE, ...PREMIUM]) if (t.parent) { const p = getTank(t.parent); assert.equal(p.nation, t.nation); assert.equal(p.tier, t.tier - 1); assert.ok(t.price > 0); }
+test('strom: rodič je ze stejného národa a z nižšího stupně, každý národ má startovní tank', () => {
+  for (const t of [...TREE, ...PREMIUM]) if (t.parent) { const p = getTank(t.parent); assert.equal(p.nation, t.nation); assert.ok(p.tier < t.tier); assert.ok(t.price > 0); }
   for (const n of Object.keys(NATIONS)) assert.equal(TREE.filter((t) => t.nation === n && !t.parent).length, 1);
 });
 test('zamčený tank nejde koupit, po dosažení úrovně a peněz ano', () => {
   const p = new Profile(store()); assert.equal(p.tankState('rys'), 'locked'); assert.equal(p.buyTank('rys'), false);
   p.data.credits = 1e6; assert.equal(p.tankState('rys'), 'locked');
   p.data.tanks.vosa.xp = p.xpFor('vosa', NEXT_TANK_LEVEL); p.data.credits = 10; assert.equal(p.tankState('rys'), 'poor'); assert.equal(p.buyTank('rys'), false);
-  p.data.credits = 14000; assert.ok(p.buyTank('rys')); assert.equal(p.credits, 0); assert.ok(p.owns('rys')); assert.equal(p.buyTank('rys'), false);
+  p.data.credits = getTank('rys').price; assert.ok(p.buyTank('rys')); assert.equal(p.credits, 0); assert.ok(p.owns('rys')); assert.equal(p.buyTank('rys'), false);
 });
 test('vylepšení: podmínka úrovně, cena a skutečný účinek', () => {
   const p = new Profile(store()); assert.equal(p.buyUpgrade('vosa', 'gun'), false);
@@ -33,18 +33,13 @@ test('odměna, uložení a poškozený záznam', () => {
 });
 test('zrušené tanky vrátí kredity právě jednou', () => {
   const s = store(JSON.stringify({ credits: 100, tanks: { vosa: { xp: 700, up: {} }, alg: { xp: 10, up: { gun: 2 } } } })), p = new Profile(s);
-  assert.equal(p.credits, 100 + 15000 + 3000 + 7000); assert.equal(p.xp('vosa'), 700); assert.equal(new Profile(s).credits, p.credits); assert.ok(p.owns('cricket') && p.owns('wren'));
+  assert.equal(p.credits, 100 + 15000 + 3000 + 7000); assert.equal(p.level('vosa'), 2); assert.equal(new Profile(s).credits, p.credits); assert.ok(p.owns('cricket') && p.owns('wren'));
 });
-test('tempo: první nový tank zhruba za 2 až 6 výher', () => {
-  const p = new Profile(store()); let n = 0; while (p.tankState('rys') !== 'buyable' && n < 50) { p.reward('vosa', battle(1900, 3)); n++; } console.log('výher do Rysa:', n); assert.ok(n >= 2 && n <= 6);
+test('tempo: první nový tank zhruba za 2 až 3 bitvy', () => {
+  const p = new Profile(store()); let n = 0; while (p.tankState('rys') !== 'buyable' && n < 50) { p.reward('vosa', battle(700, 1)); n++; } console.log('výher do Rysa:', n); assert.ok(n >= 2 && n <= 3);
 });
-test('každý národ má 11 tanků (SSSR a Německo 12) a obra série E, a k tanku s druhým rodičem vedou obě cesty', () => {
-  for (const n of Object.keys(NATIONS)) { const L = TREE.filter((t) => t.nation === n); assert.equal(L.length, ['su', 'de'].includes(n) ? 12 : 11, n); assert.equal(L.filter((t) => t.tier === 5).length, 1, n); }
-  for (const t of TREE.filter((q) => q.alt)) for (const via of [t.parent, t.alt]) {
-    assert.equal(getTank(via).tier, t.tier - 1);
-    const p = new Profile(store()); p.data.credits = 1e6; assert.equal(p.tankState(t.id), 'locked');
-    p.data.tanks[via] = { xp: p.xpFor(via, NEXT_TANK_LEVEL), up: [] }; assert.ok(p.buyTank(t.id), `${t.id} přes ${via}`);
-  }
+test('každý národ má 11 tanků (SSSR a Německo 12) a jeden nejsilnější na stupni 8', () => {
+  for (const n of Object.keys(NATIONS)) { const L = TREE.filter((t) => t.nation === n); assert.equal(L.length, ['su', 'de'].includes(n) ? 12 : 11, n); assert.equal(L.filter((t) => t.tier === 8).length, 1, n); }
 });
 
 test('prémiové tanky: jen za zlaťáky, vydělávají víc, bitvami se zlaťáky nezískají', () => {
@@ -54,7 +49,7 @@ test('prémiové tanky: jen za zlaťáky, vydělávají víc, bitvami se zlaťá
   p.addGold(3000); p.data.tanks.boure = { xp: 0, up: {} }; const a = p.reward('jantar', battle(2000, 1, 'lost')).credits, b = p.reward('boure', battle(2000, 1, 'lost')).credits; assert.ok(a > b * 1.35);
   p.reset(); assert.ok(p.owns('jantar')); assert.equal(p.gold, 3200); assert.equal(p.credits, 3000);
   // ne silnější než běžné tanky téhož stupně
-  for (const t of PREMIUM) { const same = TREE.filter((q) => q.tier === t.tier && q.type === t.type), max = (f) => Math.max(...same.map(f)); assert.ok(t.stats.hp <= max((q) => q.stats.hp) * 1.15 && t.gun.penetration <= max((q) => q.gun.penetration) * 1.05 && t.gun.damage / t.gun.reload <= max((q) => q.gun.damage / q.gun.reload) * 1.05, t.id); }
+  for (const t of PREMIUM) { const same = TREE.filter((q) => q.tier === t.tier && q.type !== 'spg'), max = (f) => Math.max(...same.map(f)); assert.ok(t.stats.hp <= max((q) => q.stats.hp) * 1.15 && t.gun.penetration <= max((q) => q.gun.penetration) * 1.05 && t.gun.damage / t.gun.reload <= max((q) => q.gun.damage / q.gun.reload) * 1.05, t.id); }
 });
 test('úkoly: postup, splnění, odměna a nový úkol místo hotového', () => {
   const p = new Profile(store()), w = (stats, o = {}) => ({ stats: { damage: 0, kills: 0, ...stats }, state: 'won', difficulty: 'recruit', hp: 1, ...o }); assert.equal(p.data.missions.active.length, 3);

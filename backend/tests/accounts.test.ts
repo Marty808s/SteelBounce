@@ -100,13 +100,13 @@ test("nákupy počítá server a stejnou akci neprovede dvakrát", async () => {
   const buy = action("buyTank", { tank: "rys" });
   let r = book.act(token, [buy, action("buyTank", { tank: "hradba" }), action("buyTank", { tank: "__proto__" }), action("nesmysl"), action("buyUpgrade", { tank: "vosa", part: "constructor" }), action("addGold", { n: 5000 })], 0);
   assert.deepEqual(r.results.map((x) => x.ok), [true, false, false, false, false, false]);
-  assert.equal((r.profile as P).credits, 6000);
+  assert.equal((r.profile as P).credits, 14_500);
   r = book.act(token, [buy], 0);
   assert.equal(r.results[0]!.ok, true);
-  assert.equal((r.profile as P).credits, 6000);
+  assert.equal((r.profile as P).credits, 14_500);
   assert.equal((r.profile as P).gold, 0);
   r = book.act(token, [action("training"), action("training")], 0);
-  assert.equal((r.profile as P).credits, 11_000);
+  assert.equal((r.profile as P).credits, 19_500);
   for (const list of [null, {}, [{}], [{ id: "x", type: "reset" }], Array.from({ length: 41 }, () => action("reset"))]) assert.throws(() => book.act(token, list, 0), fails("request"));
   assert.throws(() => book.act("spatny-klic-spatny-klic", [], 0), fails("session"));
   assert.equal(book.addGold("kupec", 3000), 3000);

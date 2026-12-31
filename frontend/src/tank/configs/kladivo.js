@@ -1,6 +1,6 @@
 // SD-12 Kladivo – stíhač tanků: nízká šikmá korba, litá věž až na zádi a velmi dlouhé dělo.
 export default {
-  id: 'kladivo', type: 'td', nation: 'cs', tier: 3, parent: 'cep', alt: 'rys', price: 46000, name: 'SD-12 Kladivo', cls: 'Stíhač tanků',
+  id: 'kladivo', type: 'td', nation: 'cs', name: 'SD-12 Kladivo', cls: 'Stíhač tanků',
   desc: 'Dlouhé dělo s největší průbojností. Nízká silueta a věž vzadu přejí palbě ze zálohy, boky však nevydrží nic.',
   dims: { length: 6.8, width: 3.3, height: 2.05 },
   stats: { hp: 1050, speed: 12, reverse: 6.5, accel: 4.8, brake: 11, turnRate: 0.78, mass: 36 },

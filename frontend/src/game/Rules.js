@@ -1,7 +1,7 @@
 // Pravidla režimů. Zápas se jich ptá na začátek, každý krok a konec; grafiku ani texty rozhraní neznají.
 // status() vrací popis pro displej: { text, values, k, tone } – text je klíč překladu.
 import { SMOKES } from './smoke.js';
-import { getTank } from '../tank/TankRegistry.js';
+import { getTank, fitTank } from '../tank/TankRegistry.js';
 
 export const MODES = {
   base: { name: 'Základna', desc: 'Obsaďte kruh uprostřed bojiště, nebo zničte všechny protivníky. Základna se otevře po 40 sekundách.' },
@@ -41,7 +41,7 @@ class Rules {
 }
 
 class Survival extends Rules {
-  setup() { this.total = this.p.waves || 8; this.wave = 0; this.wait = 4; this.size = Math.max(1, Math.round((this.p.enemies || 4) * 0.5)); const T = this.m.player.config.tier, up = this.m.difficulty.tiers; this.easy = this.m.squad(Math.max(1, T - 1), 0); this.hard = this.m.squad(T, up + 1); }
+  setup() { this.total = this.p.waves || 8; this.wave = 0; this.wait = 4; this.size = Math.max(1, Math.round((this.p.enemies || 4) * 0.5)); const T = this.m.player.config.tier, [lo, hi] = this.m.span; this.easy = this.m.squad(lo, Math.min(T, lo + 1)); this.hard = this.m.squad(Math.max(lo, hi - 1), hi); }
   step(dt) {
     const m = this.m; if (m.alive(1) || this.wave >= this.total) return;
     if (this.wait === 0) { this.wait = 9; for (const t of m.tanks) if (t.alive && t.team === 0) { t.hp = Math.min(t.maxHp, Math.round(t.hp + t.maxHp * 0.45)); for (const k in t.modules) t.modules[k] = Math.min(t.modules[k], 0.01); t.smokes = SMOKES; } if (this.wave % 2 === 0) m.revive(); m.emit('wave', { what: 'clear', n: this.wave }); return; }
@@ -67,7 +67,7 @@ class Defend extends Rules {
 class Giant extends Rules {
   setup() {
     const m = this.m, P = m.player.config, big = ['hradba', 'donner', 'utes', 'titan', 'sovereign'];
-    this.boss = m.reinforce({ config: giantConfig(this.p.boss || big[Math.floor(m.rng() * big.length)], P, m.alive(0) - 1, undefined, m.difficulty.id), role: 'boss', name: 'Obr' }); for (const b of m.bots) this.#guard(b); this.boss.boss = this.boss.marked = true; this.boss.damageScale = 1; this.next = this.gap = (GIANT[m.difficulty.id] || GIANT.veteran).gap; this.light = m.squad(Math.max(1, P.tier - 1), 0);
+    this.boss = m.reinforce({ config: giantConfig(this.p.boss || big[Math.floor(m.rng() * big.length)], P, m.alive(0) - 1, undefined, m.difficulty.id), role: 'boss', name: 'Obr' }); for (const b of m.bots) this.#guard(b); this.boss.boss = this.boss.marked = true; this.boss.damageScale = 1; this.next = this.gap = (GIANT[m.difficulty.id] || GIANT.veteran).gap; this.light = m.squad(m.span[0], P.tier);
   }
   step(dt) { const m = this.m; this.next -= dt; if (this.next > 0) return; this.next = this.gap; if (m.alive(1) < 4) { m.clearWrecks(6); this.#guard(m.botOf(m.reinforce({ pool: this.light, role: 'flank' }))); m.emit('wave', { what: 'reinforce' }); } }
   /** Doprovod se drží u Obra a brání ho */
@@ -87,7 +87,7 @@ class Raid extends Rules {
 }
 /** Zničit označené cíle */
 class Hunt extends Rules {
-  setup() { this.list = this.p.targets.map(({ tank, at, role = 'guard' }, i) => { const t = this.m.reinforce({ tank, at, role, name: 'Baterie', id: `cil${i}` }); t.marked = true; return t; }); }
+  setup() { this.list = this.p.targets.map(({ tank, at, role = 'guard' }, i) => { const t = this.m.reinforce({ tank: fitTank(tank, this.m.span), at, role, name: 'Baterie', id: `cil${i}` }); t.marked = true; return t; }); }
   get left() { return this.list.filter((t) => t.alive); }
   get goal() { const P = this.m.player, q = this.left.sort((a, b) => a.pos.distanceToSquared(P.pos) - b.pos.distanceToSquared(P.pos))[0]; return q ? { x: q.pos.x, z: q.pos.z, r: 40 } : null; }
   check() { return this.left.length ? null : ['won', 'hunted']; }
@@ -98,7 +98,7 @@ class Hunt extends Rules {
 class Convoy extends Rules {
   setup() {
     this.gone = 0; const [first] = this.p.path, m = this.m;
-    this.list = this.p.convoy.map((tank, i) => { const next = this.p.path[1], a = Math.atan2(next[0] - first[0], next[1] - first[1]), t = m.reinforce({ tank, at: [first[0] - Math.sin(a) * i * 17, first[1] - Math.cos(a) * i * 17, a], role: 'convoy', name: 'Kolona', id: `kolona${i}` }); t.marked = true; const ai = m.botOf(t); ai.route = this.p.path.slice(1).map(([x, z]) => ({ x, z })); ai.wait = this.p.delay || 0; t.config = structuredClone(t.config); t.config.stats.speed = this.p.speed || 4.5; return t; });
+    this.list = this.p.convoy.map((tank, i) => { const next = this.p.path[1], a = Math.atan2(next[0] - first[0], next[1] - first[1]), t = m.reinforce({ tank: fitTank(tank, m.span), at: [first[0] - Math.sin(a) * i * 17, first[1] - Math.cos(a) * i * 17, a], role: 'convoy', name: 'Kolona', id: `kolona${i}` }); t.marked = true; const ai = m.botOf(t); ai.route = this.p.path.slice(1).map(([x, z]) => ({ x, z })); ai.wait = this.p.delay || 0; t.config = structuredClone(t.config); t.config.stats.speed = this.p.speed || 4.5; return t; });
   }
   get exit() { const [x, z] = this.p.path.at(-1); return { x, z }; }
   get goal() { const q = this.list.find((t) => t.alive && !t.escaped); return q ? { x: q.pos.x, z: q.pos.z, r: 40 } : null; }
