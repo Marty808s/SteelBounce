@@ -22,7 +22,7 @@ import { CAMPAIGN, STAR_SHARE, FINALE_CAMO, starsOf } from '../game/campaign.js'
 import { MAPS, getMap } from '../environment/maps/index.js';
 import { DIFFICULTY } from '../ai/AIController.js';
 import { TYPE_ICON } from './typeIcons.js';
-import { device } from '../utils/device.js';
+import { device, needsHomeIcon } from '../utils/device.js';
 import { DEFAULTS, RESET } from '../game/Settings.js';
 import { serverView } from './ServerView.js';
 import { QUALITY, qualityOf, reachOf } from '../utils/quality.js';
@@ -107,7 +107,7 @@ export class Menu {
     const s = this.api.settings, t = getTank(s.tank);
     return el(`<div class="main"><header><h1><img class="logo" src="${logo}" alt="Steel Bounce"><em class="stage">${STAGE}</em></h1></header>${this.#money()}
       <nav><button class="play" data-go="battle">${tr('Hrát')}</button><button data-go="campaign">${tr('Kampaň')}<small>${tr('{a} z {b}', { a: CAMPAIGN.filter((m) => this.api.profile.missionStars(m.id) & 1).length, b: CAMPAIGN.length })}</small></button><button data-go="online">${tr('Online hra')}</button><button data-go="tanks">${tr('Garáž')}</button><button data-go="research">${tr('Továrna')}</button></nav>
-      <nav class="more"><button data-do="train">${tr('Výcvik')}${this.api.profile.data.trained ? '' : `<em class="new">+${num(TRAINING_CREDITS)} ${tr('oceli')}</em>`}</button><button data-go="missions">${tr('Úkoly a medaile')}${this.#dailyBadge()}</button><button data-go="shop">${tr('Obchod')}</button><button data-go="settings">${tr('Nastavení')}</button><button data-go="about">${tr('O hře')}</button>${this.#login() ? `<button data-go="account">${this.api.account().name ? safe(this.api.account().name) : tr('Přihlásit se')}</button>` : ''}${this.api.account().admin ? `<button data-go="server">${tr('Stav serveru')}</button>` : ''}</nav>${this.#live()}
+      <nav class="more">${needsHomeIcon() ? `<button data-go="homeicon">${tr('Celá obrazovka')}</button>` : ''}<button data-do="train">${tr('Výcvik')}${this.api.profile.data.trained ? '' : `<em class="new">+${num(TRAINING_CREDITS)} ${tr('oceli')}</em>`}</button><button data-go="missions">${tr('Úkoly a medaile')}${this.#dailyBadge()}</button><button data-go="shop">${tr('Obchod')}</button><button data-go="settings">${tr('Nastavení')}</button><button data-go="about">${tr('O hře')}</button>${this.#login() ? `<button data-go="account">${this.api.account().name ? safe(this.api.account().name) : tr('Přihlásit se')}</button>` : ''}${this.api.account().admin ? `<button data-go="server">${tr('Stav serveru')}</button>` : ''}</nav>${this.#live()}
       <aside><h2>${t.name}</h2><p>${tr('{t}. Bojiště: {m}.', { t: tr(t.cls), m: tr(getMap(s.map).name) })}</p>${this.#level(t.id)}${this.#goal()}</aside><footer><span>${versionText()}</span><span>${tr('Hra je ve vývoji, něco může zlobit.')} <a href="${safe(bugLink(tr('Chyba')))}">${tr('Nahlásit chybu')}</a></span><button data-go="privacy">${tr('Vaše údaje')}</button><span>© ${YEAR} Steel Bounce. ${tr('Všechna práva vyhrazena.')}</span></footer></div>`);
   }
   /** Kampaň: dvanáct misí a zadání té vybrané */
@@ -146,7 +146,7 @@ export class Menu {
     const n = el(`<div class="pick factory"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Továrna')}</h1>${this.#money()}</header>
       <div class="nats">${Object.entries(NATIONS).map(([c, q]) => `<button data-n="${c}" aria-pressed="${c === nation}">${FLAG[c]}<b>${tr(q.name)}</b></button>`).join('')}</div>
       <div class="plan"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${L.later.map(([x, y, to]) => `<path class="later" d="M${x} ${y}H${to}"/>`).join('')}${rails}</svg>
-        ${Array.from({ length: TIERS }, (_, i) => `<span class="tierno" style="left:${pc(colX(i + 1), W)}" title="${tr('Stupeň {r}', { r: i + 1 })}">${i + 1}</span>`).join('')}${L.gaps.map(([x, y]) => `<button class="slot ${x > 900 ? 'edge' : ''}" style="left:${pc(x, W)};top:${pc(y, H)}" data-tip="${tr('Připravujeme')}" aria-label="${tr('Připravujeme')}"><i></i></button>`).join('')}
+        ${Array.from({ length: TIERS }, (_, i) => `<span class="tierno" style="left:${pc(colX(i + 1), W)}" title="${tr('Stupeň {r}', { r: i + 1 })}">${i + 1}</span>`).join('')}${L.gaps.map(([x, y]) => `<button class="soon ${x > 900 ? 'edge' : ''}" style="left:${pc(x, W)};top:${pc(y, H)}" data-tip="${tr('Připravujeme')}" aria-label="${tr('Připravujeme')}"><i></i></button>`).join('')}
         ${L.labels.map((q) => `<span class="line" style="left:${pc(q.x, W)};top:${pc(q.y, H)};width:${pc(q.w, W)}">${TYPE_ICON[q.type]}<b>${tr(TYPES[q.type].plural)}</b></span>`).join('')}<div class="halls"></div>
         <div class="howto"><b>${tr('Jak se staví nový tank')}</b><p>${tr('Zkušenosti z bitev zvedají úroveň tanku. Od úrovně 2 jdou stavět vylepšení, na úrovni {n} se rozjede další hala. Obojí stojí ocel.', { n: NEXT_TANK_LEVEL })}</p></div>
         <div class="foot"><div class="about">${this.#about()}</div><p>${tr('Haly v provozu')}: <b>${tr('{a} z {b}', { a: own, b: list.length })}</b></p></div></div>
@@ -377,6 +377,10 @@ export class Menu {
     n.querySelector('#xr').addEventListener('change', (e) => this.api.change('xray', e.target.checked)); n.querySelector('#at').addEventListener('change', (e) => this.api.change('follow', e.target.checked)); n.querySelector('#fs').addEventListener('change', (e) => this.api.change('full', e.target.checked)); n.querySelector('#mb')?.addEventListener('change', (e) => this.api.change('motion', e.target.checked)); n.querySelector('#gl')?.addEventListener('change', (e) => this.api.change('glow', e.target.checked));
     n.querySelector('#la').addEventListener('change', (e) => this.#set('lang', e.target.value, true));
     n.querySelector('#iy').addEventListener('change', (e) => this.api.change('invertY', e.target.checked)); n.querySelector('#fp').addEventListener('change', (e) => this.api.change('fps', e.target.checked)); return n;
+  }
+  /** iPhone: návod, jak si hru přidat na plochu a hrát bez lišty prohlížeče */
+  homeicon() {
+    return el(`<div class="pick"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('Celá obrazovka')}</h1></header><section class="sheet"><p>${tr('iPhone neumí stránku přepnout na celou obrazovku sám. Pomůže ikona na ploše:')}</p><ol class="steps"><li>${tr('V Safari klepněte na Sdílet (čtvereček se šipkou). Když ho nevidíte, hledejte ho pod třemi tečkami.')}</li><li>${tr('Zvolte Přidat na plochu.')}</li><li>${tr('Hru pak spouštějte ikonou na ploše. Lišta s adresou zmizí.')}</li></ol><p class="hint">${tr('Hra z plochy si postup ukládá zvlášť. Přenesete ho přihlášením ke stejnému účtu.')}</p></section></div>`);
   }
   about() {
     const n = el(`<div class="pick"><header><button class="back" data-back>${tr('Zpět')}</button><h1>${tr('O hře')}</h1></header><section class="sheet"><p>${tr('Obsaďte základnu, nebo zničte všechny protivníky dřív, než vyprší čas. Střela musí pancíř prorazit: miřte na boky a záď, vyhněte se ostrým úhlům a před výstřelem zastavte, ať se kruh zaměřovače stáhne.')}</p>

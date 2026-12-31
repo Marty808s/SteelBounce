@@ -31,6 +31,8 @@ export class Modality {
 /** Aktuální stav, čtou ho nabídky i bitva */
 export const device = { touch: false, mobile: false, keys: false };
 const media = (q) => !!globalThis.matchMedia?.(q).matches;
+/** iPhone neumí stránku přepnout na celou obrazovku, jde to jen přes ikonu na ploše. Běží hra v prohlížeči, a ne z plochy? */
+export const needsHomeIcon = () => device.mobile && !document.documentElement.requestFullscreen && !navigator.standalone && !media('(display-mode: standalone)') && !media('(display-mode: fullscreen)');
 const read = () => ({ anyFine: media('(any-pointer: fine)'), ...detect({ ua: navigator.userAgent, points: navigator.maxTouchPoints || 0, coarse: media('(pointer: coarse)'), anyFine: media('(any-pointer: fine)') }) });
 
 /** Sleduje zařízení. choice() vrací 'auto', 'mouse' nebo 'touch'; change() se zavolá při každém přepnutí. Vrátí funkci, která stav přepočítá. */

@@ -20,7 +20,8 @@ export class AudioSystem {
     this.world = c.createGain(); this.world.connect(this.master);
     this.loops = c.createGain(); this.loops.gain.value = RUN; this.loops.connect(this.world); // motory a vítr: vlastní výstřel je na okamžik přehluší
     this.room = c.createConvolver(); this.space('udoli'); const wet = c.createGain(); wet.gain.value = 0.5; this.room.connect(wet).connect(this.world);
-    this.ready = this.preload().then((f) => Promise.all(Object.entries(f).map(async ([n, d]) => {
+    this.ready = this.preload().then((f) => Promise.all(Object.entries(f).map(async ([n, d], i) => {
+      await new Promise((r) => setTimeout(r, i * 15)); // po jednom, ať se obraz na telefonu nezasekne
       const s = atob(d.slice(d.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
       try { this.buf[n] = await c.decodeAudioData(b.buffer); } catch (e) { console.warn(`Zvuk ${n} nejde přehrát`, e); }
     }))); this.ready.then(() => this.music(this.wantMusic));
