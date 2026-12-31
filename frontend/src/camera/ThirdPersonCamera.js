@@ -32,6 +32,8 @@ export class ThirdPersonCamera {
     if (this.gunner && this.sniper) { this.height = 80; const d = Math.max(60, Math.min(this.aimDist || 120, 260)); this.target = new THREE.Vector3(this.focus.x + Math.sin(this.yaw) * d, 0, this.focus.z + Math.cos(this.yaw) * d); }
     else if (this.gunner && this.target) { this.yaw = Math.atan2(this.target.x - this.focus.x, this.target.z - this.focus.z); this.pitch = -0.1; }
   }
+  /** Dotykové tlačítko přiblížení: dokola všechny stupně, bez opuštění zaměřovače */
+  cycleZoom() { if (this.sky) this.height = this.height > 100 ? 45 : this.height > 60 ? 125 : 80; else if (this.sniper) this.zoom = (this.zoom + 1) % FOVS.length; }
   /** Pohled shora, který má jen dělostřelectvo */
   get sky() { return this.sniper && this.gunner; }
   get zoomLabel() { return this.sniper && !this.sky ? `${Math.round(55 / FOVS[this.zoom])}×` : ''; }

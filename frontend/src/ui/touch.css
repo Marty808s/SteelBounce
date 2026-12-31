@@ -1,0 +1,64 @@
+/* Telefon a tablet: třídu .touch na <html> přidává utils/device.js, .keys = připojená klávesnice */
+.turn{display:none}
+#hud>.touch{display:none}
+html.touch{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--b:max(12px,env(safe-area-inset-bottom));--t:max(8px,env(safe-area-inset-top));--u:clamp(50px,13.5vmin,74px)}
+html.touch body{overscroll-behavior:none;-webkit-user-select:none;touch-action:manipulation}html.touch :is(input,textarea){-webkit-user-select:text;user-select:text}
+
+/* ovládání v bitvě */
+html.touch #hud>.touch{display:block;position:absolute;inset:0;z-index:2;pointer-events:auto;touch-action:none;text-shadow:none}
+.stick{position:absolute;left:calc(var(--l) + 16px);bottom:calc(var(--b) + 14px);width:clamp(118px,34vmin,176px);aspect-ratio:1;border-radius:50%;border:2px solid rgba(242,238,221,.5);background:rgba(14,19,13,.32);pointer-events:none;opacity:.75}.stick.on{opacity:1}
+.stick i{position:absolute;inset:28%;border-radius:50%;background:rgba(242,238,221,.82);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.tb{position:absolute;width:var(--u);height:var(--u);display:grid;place-items:center;border-radius:50%;background:rgba(14,19,13,.58);border:2px solid rgba(242,238,221,.55);color:var(--chalk);touch-action:none}.tb[hidden]{display:none}
+.tb svg{width:52%;height:52%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tb :is(b,em){position:absolute;pointer-events:none;font:750 17px/1 var(--cond)}.tb b{right:-3px;top:-3px;min-width:21px;padding:2px 4px;border-radius:11px;background:var(--chalk);color:var(--ink);text-align:center}.tb b:empty{display:none}
+.tb em{left:50%;bottom:-9px;transform:translateX(-50%);padding:2px 6px;border-radius:2px;background:rgba(14,19,13,.85);font-size:15px;font-style:normal;white-space:nowrap}
+.tb.down,.tb.on{background:var(--amber);color:var(--ink);border-color:var(--amber)}.tb.off{opacity:.45}.tb.need{background:#c23d28;border-color:#fff}
+.tb.fire{right:calc(var(--r) + 18px);bottom:calc(var(--b) + 16px);width:calc(var(--u)*1.6);height:calc(var(--u)*1.6);background:rgba(182,58,36,.8);border-width:3px}.tb.fire.wait{background:rgba(70,40,32,.7)}.tb.fire.down{background:#e5533b;color:#fff}
+.tb.scope{right:calc(var(--r) + 18px + var(--u)*1.78);bottom:calc(var(--b) + 6px)}.tb.zoom{right:calc(var(--r) + 18px + var(--u)*2.95);bottom:calc(var(--b) + 6px)}
+.tb.shell{right:calc(var(--r) + 18px + var(--u)*1.72);bottom:calc(var(--b) + 6px + var(--u)*1.24)}
+.tb.smoke{right:calc(var(--r) + 18px + var(--u)*.92);bottom:calc(var(--b) + 16px + var(--u)*1.78)}.tb.repair{right:calc(var(--r) - 2px);bottom:calc(var(--b) + 16px + var(--u)*1.86)}
+.tb.pause{left:var(--l);top:var(--t);width:44px;height:44px;border-radius:4px}
+#hud.cine>.touch{visibility:visible}#hud.cine .touch>*,.touch.dead>:not(.pause){visibility:hidden}
+html.keys .touch>:is(.stick,.scope,.zoom,.shell,.smoke,.repair){display:none}
+
+/* bojové údaje: spodek patří palcům, všechno ostatní nahoru */
+html.touch #hud>:is(.reticle,.markers,.vignette,.hitdir){z-index:0}
+html.touch .status{left:calc(var(--l) + 54px);top:var(--t);bottom:auto;align-items:flex-start}html.touch .status .sil{display:none}
+html.touch:not(.keys) :is(.shells,.repair){display:none}html.touch .st-name{font-size:19px}html.touch .hpbar{width:clamp(110px,19vw,200px);height:11px;margin:3px 0 2px}html.touch .hpnum{font-size:17px;line-height:1}html.touch .st-row{font-size:17px;gap:14px}html.touch .mods{min-height:0;margin:0;position:absolute;top:100%;left:0}html.touch .mods span{font-size:16px;white-space:nowrap}html.touch .status-main{display:flex;flex-direction:column}
+html.touch .compass{top:var(--t);left:50%;width:min(340px,34vw);transform:translateX(-50%)}
+html.touch .mini{top:var(--t);right:var(--r);bottom:auto;width:clamp(104px,29vmin,210px);padding:3px}
+html.touch .hud-top{top:var(--t);right:calc(var(--r) + clamp(104px,29vmin,210px) + 8px);pointer-events:auto;z-index:4}html.touch .tally{min-width:44px;padding:3px 8px 4px}html.touch .tally b{font-size:24px}html.touch .tally span{display:none}html.touch .clock{font-size:20px;min-width:56px;padding:0 8px}
+html.touch .hud-score{display:none}html.touch .fps{top:calc(var(--t) + 38px);right:calc(var(--r) + clamp(104px,29vmin,210px) + 10px);font-size:15px}
+html.touch .zone{top:calc(var(--t) + 38px);width:min(230px,30vw);font-size:16px}html.touch .zone i{height:6px}html.touch .notice{font-size:18px;padding:7px 14px;top:26%}
+html.touch .feed{top:calc(var(--t) + 82px);left:var(--l);font-size:15px;max-width:34vw}html.touch .task{top:calc(var(--t) + 82px);left:var(--l);width:min(330px,33vw);padding:7px 12px 8px;border-left-width:4px;z-index:1}html.touch .task b{font-size:16px}html.touch .task p{font-size:18px}html.touch .task small{font-size:13px;line-height:1.25}html.touch .task:not([hidden])~.feed{display:none}
+html.touch .crew{bottom:var(--b);max-width:30vw;padding:5px 12px 6px}html.touch .crew b{font-size:14px}html.touch .crew p{font-size:18px}html.touch .callout{font-size:27px}html.touch .warn{font-size:22px;bottom:26%}
+html.touch :is(.orders,.radio){pointer-events:auto;touch-action:none;z-index:4}html.touch .orders{right:var(--r);top:calc(var(--t) + clamp(104px,29vmin,210px) + 6px);bottom:auto;gap:4px}html.touch .orders span{padding:7px 9px;font-size:15px}html.touch:not(.keys) :is(.orders,.radio) kbd{display:none}
+html.touch .radio{right:calc(var(--r) + clamp(104px,29vmin,210px) + 8px);top:calc(var(--t) + 42px);bottom:auto;display:flex}html.touch .radio[hidden]{display:none}html.touch .radio span{padding:7px 10px;font-size:16px}html.touch .radio.open{display:grid;background:rgba(14,19,13,.75);padding:6px;border-radius:3px}
+html.touch .board{pointer-events:auto;z-index:5;top:calc(var(--t) + 50px)}html.touch .board table{font-size:15px}html.touch .board td{padding:4px 8px}html.touch .board th{padding:5px 8px}
+html.touch .xray{top:auto;bottom:calc(var(--b) + 4px);left:50%;right:auto;transform:translateX(-50%);width:min(190px,20vw)}html.touch .xray header,html.touch .xray footer{font-size:13px;padding:3px 7px}
+html.touch .kill{left:calc(var(--l) + 8px);bottom:var(--b);padding:14px 20px;z-index:3}
+
+/* otočení na šířku */
+.turn svg{width:92px;fill:none;stroke:var(--amber);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.turn b{font:800 38px/1 var(--cond)}.turn span{max-width:30ch;color:#c9c8b2}
+@media (orientation:portrait) and (max-width:700px){html.touch .turn{position:fixed;inset:0;z-index:30;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--night)}}
+
+/* nabídky prstem */
+html.touch .main,html.touch .pick{padding:max(14px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+html.touch :is(.pick,.center,.main,.tabs){-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+html.touch .back{padding:12px 18px}html.touch .seg button{min-height:42px}html.touch input[type=range]{height:36px}html.touch input[type=checkbox]{width:28px;height:28px}html.touch .ask .q{width:32px;height:32px;line-height:32px}html.touch :is(input[type=text],input[type=password],input[type=email],select,textarea){font-size:16px;min-height:42px}
+.s-settings .pick{grid-template-columns:minmax(320px,540px) 1fr}
+/* telefon na šířku: málo místa na výšku */
+@media (max-height:500px){
+html.touch .logo{height:84px}html.touch .stage{font-size:17px;padding:4px 7px 2px;border-width:2px}
+html.touch .main nav:not(.more){display:grid;grid-template-columns:repeat(2,minmax(0,150px));gap:7px;margin:auto 0 8px}html.touch .main nav:not(.more) button{font-size:21px;line-height:1;min-height:42px;width:100%;padding:8px 13px;background:rgba(20,26,18,.72);border-radius:3px}html.touch .main nav:not(.more) button.play{grid-column:1/-1;background:var(--amber);font-size:28px;margin:0}
+html.touch .main nav small{font-size:15px;margin-left:7px}html.touch .main nav.more{margin:0 0 6px;max-width:62vw;gap:5px;flex-wrap:wrap;width:auto}html.touch .main nav.more button{font-size:17px;padding:10px 11px}html.touch .main footer{font-size:12px;max-width:62vw;gap:0 12px}
+html.touch .main .goal{display:none}html.touch .main aside h2{font-size:32px}html.touch .main .counts{margin:6px 0 0;font-size:16px}html.touch .main .money b{font-size:26px}
+html.touch .pick{gap:10px 16px}html.touch .pick header h1{font-size:32px}html.touch .pick header{gap:14px}html.touch .sheet h2{font-size:28px;margin-top:8px}
+html.touch .garage{grid-template:auto minmax(0,1fr) auto/minmax(0,31vw) 1fr minmax(0,33vw);overflow:hidden;gap:8px 12px}html.touch .garage header{grid-row:1}html.touch .garage>.sheet{grid-row:2;max-height:100%;overflow:auto;padding:8px 12px;overscroll-behavior:contain}html.touch .garage>.ups{grid-column:3}
+html.touch .garage>.tabs{grid-row:3;flex-wrap:nowrap;max-height:none;overflow:auto hidden}html.touch .garage>.tabs button{flex:0 0 auto;padding:6px 12px}html.touch .garage .tabs b{font-size:19px}html.touch .garage .tabs span{font-size:12px}
+html.touch .garage .ups li{grid-template-columns:1fr auto 74px;gap:6px}html.touch .garage .ups li div span{display:none}html.touch .garage .ups button{min-height:36px}html.touch .garage .money b{font-size:24px}
+html.touch .center h1{font-size:36px}html.touch .center{gap:5px;padding:10px max(20px,env(safe-area-inset-left))}html.touch .center nav{margin-top:2px}html.touch .center nav button{min-height:42px}
+html.touch .kill{padding:10px 16px}html.touch .kill h2{font-size:28px}html.touch .kill h3{font-size:18px;margin:2px 0 5px}html.touch .kill :is(.facts,.tip){font-size:14px;margin-top:5px;padding-top:5px}
+}
+/* nadpisy v tabulce hráčů a oprava nesmí spadnout pod mapu */
+html.touch .board{width:min(760px,calc(100vw - 2*var(--l)))}html.touch .board table{background:rgba(20,26,18,.96)}
+@media (max-height:500px){html.touch .result{place-content:start center}html.touch .result nav{position:sticky;bottom:-10px;display:flex;padding:8px 0;background:rgba(14,19,13,.9)}}

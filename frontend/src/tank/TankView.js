@@ -243,7 +243,7 @@ export class TankView {
     this.prevSpeed = sim.speed;
     this.acc = damp(this.acc || 0, acc, 12, dt);
     // tlumené pružiny odpružení
-    const spring = (x, v, target, k, c) => { v += ((target - x) * k - v * c) * dt; return [x + v * dt, v]; };
+    const steps = Math.max(1, Math.ceil(dt * 30)), part = dt / steps, spring = (x, v, target, k, c) => { for (let i = 0; i < steps; i++) { v += ((target - x) * k - v * c) * part; x += v * part; } return [x, v]; }; // dlouhý snímek po kouskách: v celku se odpružení při 10 FPS rozkmitalo a kamera uletěla nahoru
     const h = Math.min(dt, 0.033);
     if (h > 0) {
       const soft = 1.35 - mass / 90;

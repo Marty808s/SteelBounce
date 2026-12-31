@@ -21,11 +21,14 @@ import { TankView, setTankDetail, getBlueprint } from '../tank/TankView.js';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera.js';
 import { AudioSystem } from '../audio/AudioSystem.js';
 import { Input } from './Input.js';
+import { TouchControls } from './TouchControls.js';
+import { SHELLS } from '../tank/TankSim.js';
+import { device, watchDevice } from '../utils/device.js';
 import { Showroom } from './Showroom.js';
 import { Hud } from '../ui/Hud.js';
 import { Menu } from '../ui/Menu.js';
 import { drawTopoMap } from '../ui/mapCanvas.js';
-import { loadSettings, saveSettings } from './Settings.js';
+import { forMobile, loadSettings, saveSettings } from './Settings.js';
 import { QUALITY, qualityOf, adaptScale } from '../utils/quality.js';
 import { autoTurn } from '../tank/autoTurn.js';
 import { HitXray } from './HitXray.js';
@@ -46,12 +49,12 @@ const frame = () => new Promise((r) => setTimeout(r, 30));
 const NO_KEYS = new Set();
 export class Game {
   constructor({ canvas, hud, menu, load }) {
-    this.canvas = canvas; this.loadEl = load; this.hudEl = hud; this.settings = loadSettings(); setLang(this.settings.lang); load.querySelector('span').textContent = tr('Načítám');
+    this.canvas = canvas; this.loadEl = load; this.hudEl = hud; this.checkDevice = watchDevice(() => this.settings?.controls, (on) => this.setTouch(on)); if (device.mobile) forMobile(); this.settings = loadSettings(); this.checkDevice(); setLang(this.settings.lang); load.querySelector('span').textContent = tr('Načítám');
     if (this.settings.informed) allowStorage(); // jinak se do potvrzení nic nezapisuje
     this.profile = new PlayerProfile(storage, makeApi(SERVER_URL)); if (!this.profile.owns(this.settings.tank)) this.settings.tank = 'vosa'; this.username = loadUsername(); this.online = false; this.lobbyRoom = null;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 2200); this.rig = new ThirdPersonCamera(this.camera); this.audio = new AudioSystem(); this.audio.volume = this.settings.volume; this.audio.musicVolume = this.settings.music; this.audio.wantMusic = true; this.input = new Input(canvas); this.hud = new Hud(hud); this.topo = new Map(); this.cmd = makeCommand(); this.aim = new THREE.Vector3(); this.state = 'menu';
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.2, 2200); this.rig = new ThirdPersonCamera(this.camera); this.audio = new AudioSystem(); this.audio.volume = this.settings.volume; this.audio.musicVolume = this.settings.music; this.audio.wantMusic = true; this.input = new Input(canvas); this.hud = new Hud(hud); this.touch = new TouchControls(hud, this.input, () => { if (this.state === 'play') { this.audio.click('ok'); this.pause(); } }); this.setTouch(device.touch); this.topo = new Map(); this.cmd = makeCommand(); this.aim = new THREE.Vector3(); this.state = 'menu';
     this.menu = new Menu(menu, {
       settings: this.settings, sound: (k) => { this.audio.unlock(); this.audio.click(k); }, change: (k, v) => this.change(k, v), allowStorage, mapCanvas: (id) => this.mapCanvas(id), onScreen: (n) => { this.showroom?.setScreen(n); if (n !== 'tanks') this.showTank(this.settings.tank); },
       profile: this.profile, account: () => this.profile, preview: (id) => { this.showTank(id); this.showroom.narrow = this.profile.owns(id); }, thumb: (id) => this.thumbs.get(id),
@@ -75,15 +78,22 @@ export class Game {
     const grab = (e) => { if (this.state === 'play' && !this.input.locked && !this.input.busy && e.code !== 'Escape') this.input.lock(e.type === 'mousedown' ? 'click' : true); }; addEventListener('mousedown', grab, true); addEventListener('keydown', grab, true);
     menu.addEventListener('pointerdown', (e) => { if (this.state === 'menu' && !e.target.closest('button,section,.maps')) { this.showroom.drag = { x: e.clientX }; } });
     addEventListener('pointermove', (e) => { const d = this.showroom?.drag; if (d) { this.showroom.yaw -= (e.clientX - d.x) * 0.006; d.x = e.clientX; } }); addEventListener('pointerup', () => { if (this.showroom) this.showroom.drag = null; });
+    // na displeji se bitva zastaví, když hráč opustí celou obrazovku (gesto zpět) nebo otočí telefon na výšku
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.input.touch && this.state === 'play') this.pause(); });
+    this.tall = matchMedia('(orientation: portrait) and (max-width: 700px)'); this.tall.addEventListener?.('change', () => { if (this.tall.matches && this.input.touch && this.state === 'play') this.pause(); });
+    this.turnEl = document.createElement('div'); this.turnEl.className = 'turn'; this.turnEl.addEventListener('click', () => this.input.fill()); document.body.append(this.turnEl); this.turnText();
     this.resize();
   }
+  /** Přepnutí mezi myší a dotykem, i uprostřed hry */
+  setTouch(on) { if (!this.input) return; this.input.touch = on; this.input.clear(); if (this.state === 'menu' && this.menu?.current === 'settings') this.menu.redraw(); }
+  turnText() { if (this.turnEl) this.turnEl.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="6" width="18" height="32" rx="3"/><path d="M6 30a20 20 0 0 0 12 14M18 44l-6 0M18 44l0-6"/></svg><b>${tr('Otočte telefon na šířku')}</b><span>${tr('Když se obraz neotočí, vypněte v telefonu zámek otáčení.')}</span>`; }
   async init() {
     await Promise.race([Promise.all([document.fonts.load('800 40px "Sofia Sans Extra Condensed Variable"', 'Ažř'), document.fonts.load('500 16px "Sofia Sans Variable"', 'Ažř')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
     await frame(); this.showroom = new Showroom(this.renderer, this.camera, QUALITY[this.settings.quality]); this.showTank(this.settings.tank); this.thumbs = new TankThumbs(this.renderer); { const code = codeFromLink(), go = () => { this.menu.root_('main'); if (code) this.menu.open('online', { code }); else if (secretLogin()) this.menu.open('account'); else if (location.hash === '#online') { history.replaceState(history.state, '', location.pathname); this.menu.open('online'); } }; if (code) this.menu.roomCode = code; if (this.settings.informed) go(); else this.menu.root_('welcome', go); } this.loadEl.hidden = true; this.profile.refresh(); startPresence(this.profile.api, (l) => this.menu.setLive(l), () => this.state === 'menu'); watchUpdates({ ready: () => this.state === 'menu' && this.menu.current === 'main' && this.settings.informed, before: () => this.profile.flush(), show: () => this.menu.updating() }); this.audio.preload(); this.last = performance.now(); this.renderer.setAnimationLoop((t) => this.tick(t));
   }
   showTank(id, camo = this.profile.camo(id)) { this.showroom?.setTank(id, camo); }
   mapCanvas(id) { if (!this.topo.has(id)) this.topo.set(id, drawTopoMap(buildMapData(getMap(id)))); return this.topo.get(id); }
-  change(k, v) { this.settings[k] = v; saveSettings(this.settings); if (k === 'volume') this.audio.setVolume(v); if (k === 'music') this.audio.setMusic(v); if (k === 'tank') this.showTank(v); if (k === 'fov') this.rig.baseFov = v; if (k === 'quality') this.resize(); if (k === 'lang') setLang(v); if (k === 'full') { this.input.full = v; this.input.refused = 0; } if ((k === 'view' || k === 'near') && this.match) { clearTimeout(this.reachT); this.reachT = setTimeout(() => { if (!this.match) return; this.mapView.setReach(qualityOf(this.settings)); this.redraw = true; }, 250); } }
+  change(k, v) { this.settings[k] = v; saveSettings(this.settings); if (k === 'volume') this.audio.setVolume(v); if (k === 'music') this.audio.setMusic(v); if (k === 'tank') this.showTank(v); if (k === 'fov') this.rig.baseFov = v; if (k === 'quality') this.resize(); if (k === 'lang') { setLang(v); this.turnText(); } if (k === 'controls') this.checkDevice(); if (k === 'full') { this.input.full = v; this.input.refused = 0; } if ((k === 'view' || k === 'near') && this.match) { clearTimeout(this.reachT); this.reachT = setTimeout(() => { if (!this.match) return; this.mapView.setReach(qualityOf(this.settings)); this.redraw = true; }, 250); } }
   resize() {
     const q = QUALITY[this.settings.quality], k = q.sharp || q.post ? 1 : this.adapt?.scale || 1; setTankDetail(q.detail); this.showroom?.refresh(q); if (this.showroom && this.showroom.rich !== !!q.detail) { this.showroom.rich = !!q.detail; this.showroom.key = null; this.showTank(this.settings.tank); }
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixel) * k); this.renderer.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.hud?.resize(); this.xray?.hide(); this.hud?.xray(null); this.redraw = true;
@@ -174,7 +184,7 @@ export class Game {
   /** Hra se rozběhne hned a na schování kurzoru nečeká: po Esc ho prohlížeč vteřinu odmítá a občas neodpoví vůbec. Kdyby to nevyšlo, zkusí to každý další klik nebo klávesa. */
   #go() {
     if (!this.input.wantsFull) return this.#run(); this.menu.root.onclick = null;
-    this.input.fill().then((f) => { if (this.state !== 'wait' && this.state !== 'pause') return; if (f) this.waitClick(); else this.#run(); });
+    this.input.fill().then((f) => { if (this.state !== 'wait' && this.state !== 'pause') return; if (f && !this.input.touch) this.waitClick(); else this.#run(); });
   }
   #run() { this.menu.root.onclick = null; this.menu.hide(); this.input.clear(); this.audio.pause(false); this.state = 'play'; this.last = performance.now(); this.input.lock('click'); }
   /** Online se svět zastavit nedá: menu se otevře přes hru, která běží dál, jen tank stojí bez povelů */
@@ -204,15 +214,15 @@ export class Game {
   }
   /** idle = hráč je v menu online bitvy, klávesy a myš nepatří tanku */
   play(dt, idle = false) {
-    const I = this.input, K = idle ? NO_KEYS : I.keys, m = this.match, p = m.player, c = this.cmd; I.edge(dt); const i = idle ? (I.take(), { dx: 0, dy: 0, wheel: 0, clicked: false, pressed: NO_KEYS }) : I.take(); this.rig.look(i.dx, i.dy, this.settings.sensitivity, this.settings.invertY); if (i.wheel) this.rig.wheel(Math.sign(i.wheel)); if ((i.pressed.has('ShiftLeft') || i.pressed.has('Mouse2')) && p.alive) this.rig.toggleSniper();
-    const ax = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); c.throttle = ax('KeyW', 'ArrowUp') - ax('KeyS', 'ArrowDown'); c.steer = ax('KeyA', 'ArrowLeft') - ax('KeyD', 'ArrowRight'); c.brake = K.has('Space'); c.fire = !idle && (I.fire || !!i.clicked); c.repair = i.pressed.has('KeyR'); c.smoke = i.pressed.has('KeyF'); if (this.online && i.pressed.has('KeyT')) { this.hud.radio(!this.hud.radioOn); this.audio.click('ok'); } this.hud.board(K.has('Tab'), dt);
+    const I = this.input, K = idle ? NO_KEYS : I.keys, m = this.match, p = m.player, c = this.cmd; I.edge(dt); const i = idle ? (I.take(), { dx: 0, dy: 0, wheel: 0, clicked: false, pressed: NO_KEYS }) : I.take(); this.rig.look(i.dx, i.dy, this.settings.sensitivity, this.settings.invertY); if (i.wheel) this.rig.wheel(Math.sign(i.wheel)); if ((i.pressed.has('ShiftLeft') || i.pressed.has('Mouse2')) && p.alive) this.rig.toggleSniper(); if (i.pressed.has('TouchZoom')) this.rig.cycleZoom();
+    const ax = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); c.throttle = ax('KeyW', 'ArrowUp') - ax('KeyS', 'ArrowDown') || (idle ? 0 : I.stick.throttle); c.steer = ax('KeyA', 'ArrowLeft') - ax('KeyD', 'ArrowRight') || (idle ? 0 : I.stick.steer); c.brake = K.has('Space'); c.fire = !idle && (I.fire || !!i.clicked || (I.touch && K.has('Enter'))); c.repair = i.pressed.has('KeyR'); c.smoke = i.pressed.has('KeyF'); if (this.online && i.pressed.has('KeyT')) { this.hud.radio(!this.hud.radioOn); this.audio.click('ok'); } this.hud.board(K.has('Tab'), dt);
     if (this.hud.radioOn) { const k = [1, 2, 3, 4, 5, 6].find((q) => i.pressed.has(`Digit${q}`) || i.pressed.has(`Numpad${q}`)); if (k) { this.session.room.send('say', k - 1); this.hud.radio(false); } } // otevřený seznam zpráv si čísla bere pro sebe
     else { if (i.pressed.has('Digit1') || i.pressed.has('Numpad1')) c.shell = 0; if (i.pressed.has('Digit2') || i.pressed.has('Numpad2')) c.shell = 1; } for (const [key, o] of [['KeyQ', 'follow'], ['KeyE', 'attack'], ['KeyC', 'hold']]) if (i.pressed.has(key) && p.alive && m.state === 'running') this.command(o); c.aim = this.aim; c.flat = !!p.config.gun.arc && !this.rig.sky; /* dělostřelectvo: shora obloukem, z běžného pohledu rovně */ if (!idle && this.settings.follow && !this.hud.radioOn) c.steer = autoTurn(p, c, this.follow ||= {}); this.session.sendCommand(c); this.session.update(dt); this.render(dt, false);
     if (this.wasReload > 0 && p.reload <= 0 && p.alive) this.audio.reloaded(); this.wasReload = p.reload; if (m.state !== 'running') {
       const was = this.endT; this.endT += dt; if (this.rig.sniper) this.rig.toggleSniper();
       // porážka: po chvíli záběr na střelce a vysvětlení, co se stalo
       if (m.reason === 'dead' && was < 1.3 && this.endT >= 1.3) { this.startKillCam(); if (p.death) this.hud.kill(p.death, m); this.deathT = this.killcam || p.death ? 1.3 + (this.killcam ? 6.5 : 5) : 3.2; }
-      const skip = this.endT > 2.2 && (i.clicked || i.pressed.has('Space') || i.pressed.has('Enter')); if (skip || this.endT > (m.reason === 'dead' ? this.deathT || 3.2 : this.training ? 1.6 : 3.2)) this.finish();
+      const skip = this.endT > 2.2 && (i.clicked || i.tapped || i.pressed.has('Space') || i.pressed.has('Enter')); if (skip || this.endT > (m.reason === 'dead' ? this.deathT || 3.2 : this.training ? 1.6 : 3.2)) this.finish();
     }
   }
   /** Povel spojencům. Stejná klávesa podruhé ho zruší. */
@@ -238,7 +248,7 @@ export class Game {
     this.mapView.vegetation.flatten(m.tanks.filter((t) => t.alive && t.modules.track > 0).sort((x, y) => x.pos.distanceToSquared(cam.position) - y.pos.distanceToSquared(cam.position)).slice(0, 4).map((t) => { const l = t.config.dims.length * 0.42 + 2, w = t.brokenSide * t.config.dims.width * 0.4, s = Math.sin(t.yaw), c = Math.cos(t.yaw); return { x: t.pos.x - s * l + c * w, z: t.pos.z - c * l - s * w, r: 2.9 }; }));
     if (p.alive) this.audio.flyby(m.projectiles, dt, p.pos, p.id); this.life.update(dt, cam.position); if (!quiet) this.fx.veil(m.clouds, m.time, dt); this.fx.update(dt, cam.position, m.projectiles, a); this.focus ||= new THREE.Vector3(); this.focus.copy(this.rig.focus).addScaledVector(this.rig.dir, this.rig.sniper ? Math.min(this.rig.aimDist || 60, 140) : 28); this.focus.y = this.rig.focus.y; if (this.killcam) this.focus.copy(this.killcam.b); if (this.rig.sky) this.focus.copy(this.rig.target); this.mapView.update(dt, cam, this.focus); this.mapView.vegetation.setGrassVisible(!this.rig.sniper || this.rig.zoom < 2, !this.rig.sky);
     if (!quiet) this.hud.notice(this.session.offline ? tr('Spojení vypadlo, připojuji zpět') : this.watchT > 2.5 ? tr('Jste vyřazeni, váš tým ještě bojuje') : !this.input.active && !this.input.busy && this.state === 'play' ? tr('Klikněte, ať myš neuteče z okna') : '');
-    this.beacon?.update(dt, p.pos); if (!quiet) this.hud.update(dt, { cam, rig: this.rig, aim: { dist: this.rig.aimDist }, gun: this.gun, fps: this.settings.fps ? `${this.fps || 0} fps` : '' }); this.draw(this.scene);
+    this.beacon?.update(dt, p.pos); if (!quiet) this.touch.sync(p, this.rig, SHELLS); if (!quiet) this.hud.update(dt, { cam, rig: this.rig, aim: { dist: this.rig.aimDist }, gun: this.gun, fps: this.settings.fps ? `${this.fps || 0} fps` : '' }); this.draw(this.scene);
     if (this.xray?.on) { if (this.killcam) { this.xray.hide(); this.hud.xray(null); } else if (this.xray.update(dt)) this.xray.render(this.xrayBox); else this.hud.xray(null); } // rentgen zásahu přes hotový obraz
   }
   train(events) {

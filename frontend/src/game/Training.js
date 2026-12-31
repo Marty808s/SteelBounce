@@ -2,6 +2,7 @@
 // Nezná grafiku; hra jí předává úhel kamery a události zápasu.
 
 import { SMOKES } from './smoke.js';
+import { device } from '../utils/device.js';
 import { coverOf } from './spotting.js';
 
 /** Rozmístění na mapě Zelené údolí (louky na jihu) */
@@ -11,15 +12,15 @@ export const TRAINING_CREDITS = 5000;
 const near = (t, [x, z], r) => Math.hypot(t.pos.x - x, t.pos.z - z) < r;
 /** Každý krok: text, volitelná nápověda, start() a hotovo podle done() nebo události on() */
 const STEPS = [
-  { text: 'Rozhlédněte se: pohněte myší doleva a doprava.', done: (g) => g.turned > 1.2 },
-  { text: 'Klávesami W, S, A, D dojeďte ke žluté značce.', mark: TRAINING.mark, done: (g) => near(g.player, TRAINING.mark, 7) },
-  { text: 'Namiřte na bok tanku, počkejte, až se kruh stáhne, a vystřelte levým tlačítkem. Zelený kruh znamená jistý průstřel.', hint: 'Shift nebo kolečko přepne na zaměřovač.', target: 'side', done: (g) => !g.targets.side.alive },
+  { text: 'Rozhlédněte se: pohněte myší doleva a doprava.', touch: { text: 'Rozhlédněte se: táhněte prstem po pravé půlce displeje.' }, done: (g) => g.turned > 1.2 },
+  { text: 'Klávesami W, S, A, D dojeďte ke žluté značce.', touch: { text: 'Joystickem vlevo dojeďte ke žluté značce.' }, mark: TRAINING.mark, done: (g) => near(g.player, TRAINING.mark, 7) },
+  { text: 'Namiřte na bok tanku, počkejte, až se kruh stáhne, a vystřelte levým tlačítkem. Zelený kruh znamená jistý průstřel.', hint: 'Shift nebo kolečko přepne na zaměřovač.', touch: { text: 'Namiřte na bok tanku, počkejte, až se kruh stáhne, a klepněte na velké tlačítko. Zelený kruh znamená jistý průstřel.', hint: 'Tlačítko s lupou přepne na zaměřovač.' }, target: 'side', done: (g) => !g.targets.side.alive },
   { text: 'Tenhle tank má silné čelo. Střelte na něj a uvidíte, jak se střela odrazí.', hint: 'Červený kruh znamená, že pancíř odolá.', target: 'front', on: (g, e) => e.type === 'impact' && e.target === 'front' && (e.result === 'bounce' || e.result === 'ricochet' || e.result === 'pen') },
   { text: 'Boky a záď jsou slabší. Objeďte ho a prorazte mu bok.', target: 'front', done: (g) => !g.targets.front.alive, on: (g, e) => e.type === 'impact' && e.target === 'front' && e.result === 'pen' },
-  { text: 'Klávesou 2 nabijte tříštivou střelu a zasáhněte dělostřelectvo. Na slabý pancíř bolí nejvíc.', hint: 'Klávesou 1 se vrátíte k průbojné.', target: 'soft', on: (g, e) => e.type === 'impact' && e.target === 'soft' && e.shell === 1 && e.damage > 0 },
-  { text: 'Přetrhl se vám pás a tank stojí. Klávesou R ho hned opravíte.', start: (g) => { g.player.repairCooldown = 0; g.player.guard.track = 0; g.player.breakModule('track'); g.player.modules.track = 1e6; g.match.events.push({ type: 'module', id: g.player.id, module: 'track', on: true }); }, done: (g) => !g.player.modules.track },
+  { text: 'Klávesou 2 nabijte tříštivou střelu a zasáhněte dělostřelectvo. Na slabý pancíř bolí nejvíc.', hint: 'Klávesou 1 se vrátíte k průbojné.', touch: { text: 'Tlačítkem se střelou přepněte na tříštivou a zasáhněte dělostřelectvo. Na slabý pancíř bolí nejvíc.', hint: 'Dalším klepnutím se vrátíte k průbojné.' }, target: 'soft', on: (g, e) => e.type === 'impact' && e.target === 'soft' && e.shell === 1 && e.damage > 0 },
+  { text: 'Přetrhl se vám pás a tank stojí. Klávesou R ho hned opravíte.', touch: { text: 'Přetrhl se vám pás a tank stojí. Tlačítkem s klíčem ho hned opravíte.' }, start: (g) => { g.player.repairCooldown = 0; g.player.guard.track = 0; g.player.breakModule('track'); g.player.modules.track = 1e6; g.match.events.push({ type: 'module', id: g.player.id, module: 'track', on: true }); }, done: (g) => !g.player.modules.track },
   { text: 'Zajeďte ke značce za křoví a zastavte. Přes křoví vás soupeř uvidí až zblízka.', hint: 'Oko vedle rychlosti ukazuje, z jaké dálky jste vidět. Zelené znamená schovaný, červené odhalený.', mark: TRAINING.bush, done: (g) => near(g.player, TRAINING.bush, 7) && Math.abs(g.player.speed) < 0.5 && coverOf(g.player, g.match.world, 0, 1) > 0.7 },
-  { text: 'Klávesou F vypusťte kouř. Přes clonu vás nikdo neodhalí, ale střely jí proletí.', hint: 'Na bitvu máte dva granáty.', start: (g) => { g.player.smokes = SMOKES; g.player.smokeWait = 0; }, done: (g) => g.player.smokes < SMOKES },
+  { text: 'Klávesou F vypusťte kouř. Přes clonu vás nikdo neodhalí, ale střely jí proletí.', hint: 'Na bitvu máte dva granáty.', touch: { text: 'Tlačítkem s mrakem vypusťte kouř. Přes clonu vás nikdo neodhalí, ale střely jí proletí.' }, start: (g) => { g.player.smokes = SMOKES; g.player.smokeWait = 0; }, done: (g) => g.player.smokes < SMOKES },
   { text: 'Vjeďte do kruhu a obsaďte základnu. Body přibývají, jen když v kruhu nestojí soupeř.', mark: TRAINING.base, start: (g) => { g.player.shell = 0; g.match.base.open = true; g.match.base.speed = 7; }, done: (g) => g.match.base.points >= 100 },
 ];
 
@@ -30,8 +31,8 @@ export class Training {
     this.#next();
   }
   get total() { return STEPS.length; }
-  get text() { return STEPS[this.step]?.text || ''; }
-  get hint() { return STEPS[this.step]?.hint || ''; }
+  get text() { const s = STEPS[this.step]; return (device.touch && s?.touch?.text) || s?.text || ''; }
+  get hint() { const s = STEPS[this.step]; return (device.touch && s?.touch?.hint) || s?.hint || ''; }
   /** Bod, který má hráč najít */
   get goal() { const s = STEPS[this.step]; if (!s) return null; if (s.mark) return { x: s.mark[0], z: s.mark[1], place: true }; const t = s.target && this.targets[s.target]; return t ? { x: t.pos.x, z: t.pos.z } : null; }
   #next() { this.step++; if (this.step >= STEPS.length) { this.done = true; this.match.finish('won', 'training'); return; } STEPS[this.step].start?.(this); }

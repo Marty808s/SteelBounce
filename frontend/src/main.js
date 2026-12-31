@@ -1,4 +1,5 @@
 import './ui/style.css';
+import './ui/touch.css';
 import { Game } from './game/Game.js';
 import { tr } from './i18n.js';
 

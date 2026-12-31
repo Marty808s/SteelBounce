@@ -2,6 +2,7 @@
 import { smoked } from '../game/smoke.js';
 import { sees, coverOf, spotRange, veiled } from '../game/spotting.js';
 import * as THREE from 'three';
+import { device } from '../utils/device.js';
 import { tr, inline } from '../i18n.js';
 import { DROWN, SHELLS } from '../tank/TankSim.js';
 import { LINES, SPEAKER } from './crew.js';
@@ -105,11 +106,11 @@ export class Hud {
     const K = this.el.kill; K.hidden = !d; this.root.classList.toggle('cine', !!d); if (!d) return; const s = m.byId.get(d.by), far = Math.round((d.from || s.pos).distanceTo(m.player.pos));
     const art = d.arc || d.splash, tip = TIP[d.drown ? 'water' : d.ram ? 'ram' : art ? 'art' : d.shell === 'he' ? 'he' : d.face] || TIP.side;
     K.innerHTML = '<h2></h2><h3></h3><p class="facts"></p><p class="tip"></p><small></small>'; const [h, g, a, t, k] = K.children;
-    h.textContent = d.drown ? tr('Tank se utopil') : tr('Zničil vás {t}', { t: tr(s.name) }); g.textContent = d.drown ? m.player.config.name : d.ram ? s.config.name : tr('{t}, {n} m', { t: s.config.name, n: far }); a.textContent = d.drown ? tr('Voda zalila motor.') : d.ram ? tr('Smrtelný náraz') : art ? tr('Zásah dělostřelectva') : tr('Zásah: {z}, {f}. Pancíř {a} mm, pod úhlem {e} mm, průbojnost střely {p} mm.', { z: tr(ZONE[d.zone]), f: tr(FACE[d.face]), a: d.armor, e: d.effective, p: d.pen }); t.textContent = tr(tip); k.textContent = tr('Mezerník nebo kliknutí přeskočí');
+    h.textContent = d.drown ? tr('Tank se utopil') : tr('Zničil vás {t}', { t: tr(s.name) }); g.textContent = d.drown ? m.player.config.name : d.ram ? s.config.name : tr('{t}, {n} m', { t: s.config.name, n: far }); a.textContent = d.drown ? tr('Voda zalila motor.') : d.ram ? tr('Smrtelný náraz') : art ? tr('Zásah dělostřelectva') : tr('Zásah: {z}, {f}. Pancíř {a} mm, pod úhlem {e} mm, průbojnost střely {p} mm.', { z: tr(ZONE[d.zone]), f: tr(FACE[d.face]), a: d.armor, e: d.effective, p: d.pen }); t.textContent = tr(tip); k.textContent = device.touch ? tr('Klepnutím přeskočíte') : tr('Mezerník nebo kliknutí přeskočí');
   }
   onModule(e) {
     const me = this.match.playerId, [text, name] = BROKEN[e.module];
-    if (e.id === me) { if (e.on) this.say(e.module); this.feed(e.on ? tr('{x}, opravíte klávesou R', { x: tr(text) }) : `${tr(name)}: ${tr('opraveno')}`, e.on ? 'bad' : 'good'); }
+    if (e.id === me) { if (e.on) this.say(e.module); this.feed(e.on ? device.touch ? tr('{x}, opravíte tlačítkem s klíčem', { x: tr(text) }) : tr('{x}, opravíte klávesou R', { x: tr(text) }) : `${tr(name)}: ${tr('opraveno')}`, e.on ? 'bad' : 'good'); }
     else if (e.on && e.by === me) this.feed(`${tr(this.match.byId.get(e.id).name)}: ${inline(tr(text))}`, 'good');
   }
   /** Trvalé upozornění uprostřed nahoře; prázdný text ho schová */
