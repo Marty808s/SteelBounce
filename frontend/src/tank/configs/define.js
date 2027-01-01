@@ -12,9 +12,9 @@ export const TYPE_ORDER = ['light', 'medium', 'heavy', 'td', 'spg'];
 /**
  * dims [délka, šířka, výška], move [km/h, zrychlení, otáčení, hmotnost], turret [y, z, rychlost, omezení odměru?],
  * gun [y, z, délka, rozptyl, nabíjení, poškození, průbojnost, rychlost střely], armor [korba č/b/z, věž č/b/z],
- * box [šířka, výška, délka, z] věže, elev [min, max] náměr
+ * box [šířka, výška, délka, z] věže, elev [min, max] náměr, lob = úprava granátu dělostřelectva (blast = násobek dosahu výbuchu), range = vzdálenost, ze které počítač střílí
  */
-export function define({ id, nation, type, name, desc, dims, hp, move, turret, gun, armor, box, elev = [-0.13, 0.38], sound = [50, 0.6, 1], extra = {} }) {
+export function define({ id, nation, type, name, desc, dims, hp, move, turret, gun, armor, box, elev = [-0.13, 0.38], sound = [50, 0.6, 1], lob, range, extra = {} }) {
   const T = TYPES[type], [L, W, H] = dims, v = move[0] / 3.6, spg = type === 'spg';
   return {
     id, nation, type, name, cls: T.name, desc,
@@ -23,11 +23,11 @@ export function define({ id, nation, type, name, desc, dims, hp, move, turret, g
     turret: { pivot: [0, turret[0], turret[1]], traverse: turret[2], ...(turret[3] ? { limit: turret[3] } : {}) },
     gun: {
       pivot: [0, gun[0], gun[1]], length: gun[2], dispersion: gun[3], aimTime: T.aim, moveSpread: T.move, turnSpread: T.turn, reload: gun[4], damage: spg ? Math.round(gun[5] * 1.15 / 5) * 5 : gun[5], penetration: gun[6], velocity: gun[7],
-      elevation: spg ? 0.7 : 0.5, minPitch: elev[0], maxPitch: spg ? 1.25 : elev[1], ...(spg ? { arc: 0.9, gravity: 70, direct: 170, maxRange: 420, splash: 8 } : {}),
+      elevation: spg ? 0.7 : 0.5, minPitch: elev[0], maxPitch: spg ? 1.25 : elev[1], ...(spg ? { arc: 0.9, gravity: 70, direct: 170, maxRange: 420, splash: 8, ...lob } : {}),
     },
     armor: { hull: { front: armor[0], side: armor[1], rear: armor[2] }, turret: { front: armor[3], side: armor[4], rear: armor[5] } },
     hitbox: { hull: { w: W - 0.1, h: turret[0] - 0.32, l: L - 0.2, y: (turret[0] + 0.3) / 2 }, turret: { w: box[0], h: box[1], l: box[2], y: turret[0] + box[1] / 2, z: box[3] || 0 } },
-    ai: { range: T.range, angle: T.angle, stopToShoot: T.stop },
+    ai: { range: range || T.range, angle: T.angle, stopToShoot: T.stop },
     sound: { engine: sound[0], rough: sound[1], shot: sound[2] },
     ...extra,
   };

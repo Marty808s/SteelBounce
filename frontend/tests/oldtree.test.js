@@ -2,13 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Profile, NEXT_TANK_LEVEL } from '../src/progress/Profile.js';
-import { TANKS, getTank } from '../src/tank/TankRegistry.js';
+import { TANKS as ALL, getTank } from '../src/tank/TankRegistry.js';
 import { exportBackup } from '../src/progress/backup.js';
 
 const KEY = 'tankbattle.profile.v1', store = (v) => { const m = new Map([[KEY, v]]); return { getItem: (k) => m.get(k) ?? null, setItem: (k, x) => m.set(k, x) }; };
 // takhle to počítala stará verze
 const LEVELS = [0, 600, 1800, 3600, 6200], MUL = [0, 1, 1.6, 2.4, 3.2, 4.2], SERIES = { 1: 'vosa spatz zajac cricket wren', 2: 'rys vichr cep kroupa habicht dogge schutze hagel veter volk kopjo grom coyote bison rattler thunder kestrel lancer fletcher tempest topaz opal', 3: 'boure kladivo tvrz krupobiti sturmwind eber lanze frettchen gewitter sokol medved buran sekira vulkan maverick kodiak viper avalanche warden bulwark longbow leviathan jantar saphir', 4: 'hradba donner utes titan sovereign rubin', 5: 'bivoj koloss taran snapper dreadnought' };
 const was = Object.fromEntries(Object.entries(SERIES).flatMap(([k, l]) => l.split(' ').map((id) => [id, +k]))), need = (id, l) => Math.round(LEVELS[l - 1] * MUL[was[id]]);
+const TANKS = ALL.filter((t) => was[t.id]); // tanky přidané až po přechodu na 8 stupňů ve staré verzi nebyly
 const oldLevel = (id, x) => { let l = 1; while (l < 5 && x >= need(id, l + 1)) l++; return l; };
 const old = (tanks, over = {}) => JSON.stringify({ credits: 41234, gold: 777, camos: ['winter'], medals: {}, trained: true, campaign: { baterie: 1 }, tanks: Object.fromEntries(Object.entries(tanks).map(([id, xp]) => [id, { xp, up: { gun: 2, armor: 1 }, camo: 'winter' }])), ...over });
 

@@ -6,9 +6,9 @@ export const START = { cs: 'vosa', de: 'spatz', su: 'zajac', us: 'cricket', gb: 
 /** stupeň a doladění síly proti zápisu v configs: [životy, poškození, průbojnost, pancíř] */
 export const ROWS = {
   cs: { light: { rys: 2 }, medium: { vichr: 3, boure: 6 }, heavy: { tvrz: 5, hradba: 7, bivoj: 8 }, td: { cep: 4, kladivo: 6 }, spg: { kroupa: 3, krupobiti: 6 } },
-  de: { light: { habicht: 4 }, medium: { dogge: 3, sturmwind: 6 }, heavy: { eber: 5, donner: 7, koloss: 8 }, td: { schutze: 3, frettchen: 4, lanze: 6 }, spg: { hagel: 3, gewitter: 5 } },
+  de: { light: { habicht: 4 }, medium: { dogge: 3, sturmwind: 6 }, heavy: { eber: 5, donner: 7, koloss: 8 }, td: { schutze: 3, frettchen: 4, lanze: 6 }, spg: { hagel: 3, gewitter: 5, grobian: 7 } },
   su: { light: { veter: 3 }, medium: { volk: 3, sokol: 6 }, heavy: { medved: 5, buran: 6, utes: 7, taran: 8 }, td: { kopjo: 2, sekira: 5 }, spg: { grom: 2, vulkan: 6 } },
-  us: { light: { coyote: 4 }, medium: { bison: 3, maverick: 5 }, heavy: { kodiak: 5, titan: 7 }, td: { rattler: 3, viper: 6, snapper: 8 }, spg: { thunder: 3, avalanche: 5 } },
+  us: { light: { coyote: 4 }, medium: { bison: 3, maverick: 5, condor: 7 }, heavy: { kodiak: 5, titan: 7 }, td: { rattler: 3, viper: 6, snapper: 8 }, spg: { thunder: 3, avalanche: 5 } },
   gb: { light: { kestrel: 2 }, medium: { lancer: 4, warden: 6 }, heavy: { bulwark: 5, sovereign: 7, dreadnought: 8 }, td: { fletcher: 3, longbow: 5 }, spg: { tempest: 2, leviathan: 6 } },
 };
 export const PREMIUM_TIER = { topaz: 3, opal: 3, saphir: 5, jantar: 6, rubin: 7 };
@@ -35,5 +35,5 @@ export function ranked(t) {
   }
   const [hp = 1, damage = 1, pen = 1, armor = 1] = TUNE[t.id] || []; t.stats.hp = Math.round(t.stats.hp * hp / 10) * 10; t.gun.damage = Math.round(t.gun.damage * damage); t.gun.penetration = Math.round(t.gun.penetration * pen);
   if (armor !== 1) for (const p of [t.armor.hull, t.armor.turret]) for (const k in p) p[k] = Math.round(p[k] * armor);
-  if (t.gun.splash) t.gun.splash = 5.6 + t.tier * 0.65; return t;
+  if (t.gun.splash) t.gun.splash = (5.6 + t.tier * 0.65) * (t.gun.blast || 1); return t;
 }

@@ -285,8 +285,8 @@ export class TankSim {
     if (!cmd.aim) { this.turretRate = 0; return; }
     const t = this.config.turret, g = this.config.gun;
     const p = this.gunPivot(_a);
-    const dx = cmd.aim.x - p.x, dy = cmd.aim.y - p.y, dz = cmd.aim.z - p.z;
-    const d = Math.max(3, Math.hypot(dx, dz));
+    const dx = cmd.aim.x - p.x, dz = cmd.aim.z - p.z;
+    const d = Math.max(3, Math.hypot(dx, dz)); let dy = cmd.aim.y - p.y;
     // balistika: nízký oblouk, který dopadne na zadaný bod
     const speed = g.arc ? g.direct : g.velocity, v2 = speed * speed, G = GRAVITY;
     let tan;
@@ -294,7 +294,7 @@ export class TankSim {
     if (g.arc && !this.flat) { // dělostřelectvo: pevný úhel, dostřel řídí velikost náplně
       tan = Math.tan(g.arc); const dd = clamp(d, 45, g.maxRange), k = Math.max(dd * tan - dy, 4);
       this.charge = Math.sqrt(g.gravity * dd * dd * (1 + tan * tan) / (2 * k)); this.flight = dd / (this.charge * Math.cos(g.arc));
-    } else { const disc = v2 * v2 - G * (G * d * d + 2 * dy * v2); tan = disc > 0 ? (v2 - Math.sqrt(disc)) / (G * d) : 1; }
+    } else { let q = d; if (g.arc && d > g.maxRange) { q = g.maxRange; dy *= q / d; } /* dál nedostřelí ani rovně */ const disc = v2 * v2 - G * (G * q * q + 2 * dy * v2); tan = disc > 0 ? (v2 - Math.sqrt(disc)) / (G * q) : 1; }
     _b.set(dx / d, tan, dz / d).normalize().applyQuaternion(_q.copy(this.quat).invert());
     const wantYaw = this.wantYaw = Math.atan2(_b.x, _b.z), wantPitch = Math.asin(clamp(_b.y, -1, 1));
 

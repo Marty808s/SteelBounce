@@ -38,8 +38,8 @@ test('zrušené tanky vrátí kredity právě jednou', () => {
 test('tempo: první nový tank zhruba za 2 až 3 bitvy', () => {
   const p = new Profile(store()); let n = 0; while (p.tankState('rys') !== 'buyable' && n < 50) { p.reward('vosa', battle(700, 1)); n++; } console.log('výher do Rysa:', n); assert.ok(n >= 2 && n <= 3);
 });
-test('každý národ má 11 tanků (SSSR a Německo 12) a jeden nejsilnější na stupni 8', () => {
-  for (const n of Object.keys(NATIONS)) { const L = TREE.filter((t) => t.nation === n); assert.equal(L.length, ['su', 'de'].includes(n) ? 12 : 11, n); assert.equal(L.filter((t) => t.tier === 8).length, 1, n); }
+test('každý národ má 11 tanků (SSSR a USA 12, Německo 13) a jeden nejsilnější na stupni 8', () => {
+  for (const n of Object.keys(NATIONS)) { const L = TREE.filter((t) => t.nation === n); assert.equal(L.length, { su: 12, us: 12, de: 13 }[n] || 11, n); assert.equal(L.filter((t) => t.tier === 8).length, 1, n); }
 });
 
 test('prémiové tanky: jen za zlaťáky, vydělávají víc, bitvami se zlaťáky nezískají', () => {

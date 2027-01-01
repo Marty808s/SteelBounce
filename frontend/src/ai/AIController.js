@@ -223,7 +223,7 @@ export class AIController {
     } else if (this.state === 'patrol' && this.role === 'support' && !this.gunner && this.#mate()) {
       const q = this.#mate(), foe = this.match.tanks.find((o) => o.alive && o.team !== t.team), a = foe ? Math.atan2(q.pos.x - foe.pos.x, q.pos.z - foe.pos.z) + this.side * 0.5 : q.yaw + 3.14, x = q.pos.x + Math.sin(a) * 28, z = q.pos.z + Math.cos(a) * 28;
       if (this.repath <= 0 && Math.hypot(x - t.pos.x, z - t.pos.z) > 16) this.#go(x, z);
-    } else if (this.state === 'patrol' && !this.goal && !(this.gunner && this.match.time < 150)) {
+    } else if (this.state === 'patrol' && !this.goal && !(this.gunner && this.match.time < (t.config.gun.maxRange < 300 ? 25 : 150))) {
       // hlídka se postupně stahuje směrem k soupeři
       const foe = this.match.tanks.find((o) => o.alive && o.team !== t.team);
       const pull = clamp(this.match.time / 180 + (this.role === 'assault' ? 0.35 : 0), 0.1, 0.9), half = this.match.world.field.playHalf * 0.8;
@@ -373,7 +373,7 @@ export class AIController {
     if ((this.hush && this.state === 'lurk') || this.seenFor < this.diff.reaction || !t.canFire()) return;
     if (t.aimError > (this.role === 'boss' ? 0.022 : 0.012)) { const g0 = t.config.gun, low = t.gunPitch < g0.minPitch + 0.004 || (t.config.turret.limit && Math.abs(t.wantYaw) > t.config.turret.limit); if (low && this.role !== 'boss') this.shut = (this.shut || 0) + dt; return; } // dělo níž nejde: musí popojet
     if (t.dispersion > t.config.gun.dispersion * (this.role === 'boss' ? 5 : 2.6) && d > 50) return;
-    if (this.gunner && !flat) { if (d > 50 && !this.match.tanks.some((f) => f.team === t.team && f.alive && f.pos.distanceTo(g.pos) < 14)) c.fire = true; return; }
+    if (this.gunner && !flat) { if (d > 50 && d < t.config.gun.maxRange && !this.match.tanks.some((f) => f.team === t.team && f.alive && f.pos.distanceTo(g.pos) < 14)) c.fire = true; return; }
     // volná palebná linie?
     const o = t.gunPivot(_o); t.gunDirection(_d);
     const hit = this.match.world.collision.raycast(o, _d, Math.max(1, d - 7), { trees: 'ignore', step: 2 });

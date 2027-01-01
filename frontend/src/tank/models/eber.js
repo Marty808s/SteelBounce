@@ -8,20 +8,11 @@ const arc = (R, a0, a1, n, x0 = 0, z0 = 0) => Array.from({ length: n + 1 }, (_, 
 export const eber = { own: true, paint: { seed: 341, style: 'blob', colors: ['#968659', '#6a6e4c', '#968659'], mud: '#6b5840' }, build(k) {
   // ===== korba =====
   const TOP = 1.78, F = 1.9; // výška stropu a čelní deska řidiče
-  k.paint(H, prism([[2.55, 0.44], [3.05, 0.86], [2.95, 1.14], [F + 0.06, 1.24], [F, TOP], [-2.95, TOP], [-3.1, 1.66], [-3.12, 0.7], [-2.85, 0.44]], 2.1, 0.015));
-  k.paint(H, at(prism([[F + 0.05, 1.17], [F, TOP - 0.005], [-2.95, TOP - 0.005], [-3.05, 1.6], [-3.05, 1.17]], 3.3, 0.018), 0, 0, 0)); fenders(k, 1.42, 1.15, 0.7, -3.05, 2.75, 0.5);
-  k.both((s) => {
-    for (let i = 0; i < 4; i++) k.paint(H, at(box(0.018, 0.27, 1.38, 0.004), s * 1.775, 1.03, 1.95 - i * 1.4)); // boční zástěrky po čtyřech dílech
-    k.paint(H, at(prism([[2.5, 0.62], [3.24, 0.72], [3.27, 0.92], [3.05, 1.12], [2.5, 1.14]], 0.1, 0.012), s * 1.0, 0, 0)); // bočnice vany protažené dopředu s okem pro vlečení
-    k.hatch(H, s * 0.82, TOP - 0.01, 1.42, 0.25, { ry: s * 90 }); k.headlight(H, s * 1.32, TOP + 0.12, 1.72, 0.1, false);
-    // vzduchové filtry v rozích zádi, hadice na motorovou palubu a tlumiče v litých krytech
-    k.metal(H, at(cyl(0.2, 0.2, 0.62, 'y', 26), s * 1.22, 1.32, -3.32), '#6d6a52'); k.metal(H, tube([[s * 1.22, 1.6, -3.32], [s * 1.22, 1.84, -3.3], [s * 1.16, 1.97, -3.1], [s * 1.02, 1.95, -2.82], [s * 0.86, 1.82, -2.68]], 0.062, 26, 12), C.canvas);
-    k.metal(H, at(cyl(0.115, 0.115, 0.72, 'y', 20), s * 0.52, 1.4, -3.3), C.rust); k.paint(H, at(box(0.34, 0.3, 0.3, 0.05), s * 0.52, 1.03, -3.26));
-    k.grille(H, s * 1.02, TOP + 0.02, -1.62, 0.96, 0.62, 7); k.grille(H, s * 1.02, TOP + 0.02, -2.46, 0.96, 0.5, 6);
-  });
+  const nose = [[F + 0.06, 1.24], [F, TOP]]; chassis(k, TOP, nose, [[F + 0.05, 1.17], [F, TOP - 0.005]]);
+  k.both((s) => { k.hatch(H, s * 0.82, TOP - 0.01, 1.42, 0.25, { ry: s * 90 }); k.headlight(H, s * 1.32, TOP + 0.12, 1.72, 0.1, false); });
   mgBall(k, -0.72, 1.5, F + 0.1, 0.19);
   k.paint(H, at(box(0.78, 0.34, 0.1, 0.025), 0.72, 1.5, F + 0.07)); k.metal(H, at(box(0.5, 0.045, 0.02), 0.72, 1.51, F + 0.13), '#090909'); // průzor řidiče
-  k.paint(H, at(box(0.86, 0.05, 0.8, 0.012), 0, TOP + 0.01, -2.05)); k.metal(H, at(cyl(0.022, 0.022, 2.4, 'z', 8), -1.56, TOP + 0.035, 0.1), '#6b5136');
+  k.metal(H, at(cyl(0.022, 0.022, 2.4, 'z', 8), -1.56, TOP + 0.035, 0.1), '#6b5136');
   k.fine(() => hullDetail(k, TOP, F));
 
   // ===== věž: jeden ohnutý plát, vpředu rovný =====
@@ -40,40 +31,41 @@ export const eber = { own: true, paint: { seed: 341, style: 'blob', colors: ['#9
   k.metal(B, at(cyl(0.066, 0.066, 0.44, 'z', 20), 0, 0, 3.75), C.dark); k.barrel([[3.53, 0.1], [3.56, 0.142], [3.62, 0.15], [3.65, 0.15]], 28); k.barrel([[3.755, 0.15], [3.85, 0.15]], 28); k.barrel([[3.945, 0.145], [3.985, 0.125]], 28);
   for (const [a, b] of [[3.64, 3.77], [3.84, 3.955]]) for (const s of [-1, 1]) k.paint(B, at(box(0.13, 0.03, b - a, 0.006), 0, s * 0.125, (a + b) / 2)); k.bore(3.985, 0.052);
   k.fine(() => gunDetail(k));
-  return gear({ x: 1.42, w: 0.72, p: 0.145, road: [0.42, [1.85, 0.93, 0.01, -0.91, -1.83], 'steel'], inner: [1.39, 0.47, -0.45, -1.37], drive: [0.38, 0.74, 2.5], idler: [0.32, 0.62, -2.6] });
+  return running();
 } };
 
-function groove(k, node, a, b, w = 0.007) { const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), L = d.length(), g = new THREE.BoxGeometry(w, L, w * 0.7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); k.metal(node, g, GROOVE); }
-const clip = (k, node, x, y, z, w = 0.09, ry = 0) => { k.metal(node, at(box(w, 0.012, 0.03), x, y + 0.045, z, 0, ry), STRAP); for (const e of [-1, 1]) k.metal(node, at(box(0.012, 0.05, 0.03), x + Math.cos(ry / D) * e * w / 2, y + 0.022, z - Math.sin(ry / D) * e * w / 2, 0, ry), STRAP); };
+export const running = () => gear({ x: 1.42, w: 0.72, p: 0.145, road: [0.42, [1.85, 0.93, 0.01, -0.91, -1.83], 'steel'], inner: [1.39, 0.47, -0.45, -1.37], drive: [0.38, 0.74, 2.5], idler: [0.32, 0.62, -2.6] });
+/** Spodek korby, blatníky a motorová paluba. nose/side = obrys čela vany a horní korby; stejný podvozek má i Grobian */
+export function chassis(k, TOP, nose, side, filters = true) {
+  k.paint(H, prism([[2.55, 0.44], [3.05, 0.86], [2.95, 1.14], ...nose, [-2.95, TOP], [-3.1, 1.66], [-3.12, 0.7], [-2.85, 0.44]], 2.1, 0.015));
+  k.paint(H, at(prism([...side, [-2.95, TOP - 0.005], [-3.05, 1.6], [-3.05, 1.17]], 3.3, 0.018), 0, 0, 0)); fenders(k, 1.42, 1.15, 0.7, -3.05, 2.75, 0.5);
+  k.both((s) => {
+    for (let i = 0; i < 4; i++) k.paint(H, at(box(0.018, 0.27, 1.38, 0.004), s * 1.775, 1.03, 1.95 - i * 1.4)); // boční zástěrky po čtyřech dílech
+    k.paint(H, at(prism([[2.5, 0.62], [3.24, 0.72], [3.27, 0.92], [3.05, 1.12], [2.5, 1.14]], 0.1, 0.012), s * 1.0, 0, 0)); // bočnice vany protažené dopředu s okem pro vlečení
+    // vzduchové filtry v rozích zádi (pozdější stroje je nemají), hadice na motorovou palubu a tlumiče v litých krytech
+    if (filters) { k.metal(H, at(cyl(0.2, 0.2, 0.62, 'y', 26), s * 1.22, 1.32, -3.32), '#6d6a52'); k.metal(H, tube([[s * 1.22, 1.6, -3.32], [s * 1.22, 1.84, -3.3], [s * 1.16, 1.97, -3.1], [s * 1.02, 1.95, -2.82], [s * 0.86, 1.82, -2.68]], 0.062, 26, 12), C.canvas); }
+    k.metal(H, at(cyl(0.115, 0.115, 0.72, 'y', 20), s * 0.52, 1.4, -3.3), C.rust); k.paint(H, at(box(0.34, 0.3, 0.3, 0.05), s * 0.52, 1.03, -3.26));
+    k.grille(H, s * 1.02, TOP + 0.02, -1.62, 0.96, 0.62, 7); k.grille(H, s * 1.02, TOP + 0.02, -2.46, 0.96, 0.5, 6);
+  });
+  k.paint(H, at(box(0.86, 0.05, 0.8, 0.012), 0, TOP + 0.01, -2.05));
+}
+export function groove(k, node, a, b, w = 0.007) { const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), L = d.length(), g = new THREE.BoxGeometry(w, L, w * 0.7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); k.metal(node, g, GROOVE); }
+export const clip = (k, node, x, y, z, w = 0.09, ry = 0) => { k.metal(node, at(box(w, 0.012, 0.03), x, y + 0.045, z, 0, ry), STRAP); for (const e of [-1, 1]) k.metal(node, at(box(0.012, 0.05, 0.03), x + Math.cos(ry / D) * e * w / 2, y + 0.022, z - Math.sin(ry / D) * e * w / 2, 0, ry), STRAP); };
 /** Vlečné lano: spletené pramínky, objímka a oko */
-function rope(k, node, pts, r = 0.02) {
+export function rope(k, node, pts, r = 0.02) {
   const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.3), L = c.getLength(), n = Math.round(L / 0.045); k.metal(node, new THREE.TubeGeometry(c, Math.round(L / 0.09), r, 7), '#5b5449');
   for (let s = 0; s < 3; s++) { const q = []; for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), t = c.getTangentAt(i / n), a = i * 0.75 + s * 2.094, u = new THREE.Vector3(0, 1, 0).addScaledVector(t, -t.y).normalize(), v = new THREE.Vector3().crossVectors(t, u); q.push(p.addScaledVector(u, Math.cos(a) * r * 0.62).addScaledVector(v, Math.sin(a) * r * 0.62)); } k.metal(node, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q), n, r * 0.52, 4), '#6a6255'); }
   for (const e of [0, 1]) { const p = c.getPointAt(e), t = c.getTangentAt(e).multiplyScalar(e ? 1 : -1), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), t), m = new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1)); k.metal(node, cyl(r * 1.5, r * 1.35, 0.13, 'z', 12).translate(0, 0, 0.02).applyMatrix4(m), '#45413a'); k.metal(node, ring(0.045, 0.017, 'y', 18).scale(0.85, 1, 1.25).translate(0, 0, 0.13).applyMatrix4(m), '#45413a'); }
 }
 
 function hullDetail(k, TOP, F) {
+  chassisDetail(k, TOP);
   // zazubené spoje plátů: čelo, bok a záď do sebe zapadají
   k.both((s) => { const x = s * 1.6515; for (const [z, d] of [[F - 0.02, -1], [-2.9, 1]]) { const w = 0.1 * d; [[1.18, 1.38, 0], [1.38, 1.58, 1], [1.58, TOP, 0]].forEach(([a, b, o], i) => { groove(k, H, [x, a, z + w * (o ? 1 : 0.25)], [x, b, z + w * (o ? 1 : 0.25)], 0.009); if (i) groove(k, H, [x, a, z + w * 0.25], [x, a, z + w], 0.009); }); }
-    for (let i = 0; i < 4; i++) { const z0 = 1.95 - i * 1.4; for (let j = 0; j < 6; j++) k.bolt(H, s * 1.785, 1.13, z0 + (j / 5 - 0.5) * 1.22, [s, 0, 0], 0.014); k.paint(H, at(box(0.008, 0.02, 1.3), s * 1.787, 0.93, z0)); }
-    // oko pro vlečení s třmenem
-    k.metal(H, at(cyl(0.062, 0.062, 0.104, 'x', 20), s * 1.0, 0.83, 3.13), '#0c0c0b'); k.metal(H, at(cyl(0.032, 0.032, 0.26, 'x', 12), s * 1.0, 0.83, 3.13), '#77736a'); k.metal(H, at(cyl(0.05, 0.05, 0.03, 'x', 6), s * 1.14, 0.83, 3.13), '#5a574e'); k.metal(H, at(new THREE.TorusGeometry(0.1, 0.03, 9, 22, Math.PI), s * 1.0, 0.82, 3.16, 90, 0, 180), '#5d594f');
-    // sklopné přední blatníky
-    for (const o of [-0.26, 0, 0.26]) k.metal(H, at(cyl(0.016, 0.016, 0.16, 'x', 9), s * 1.42 + o, 1.168, 2.765)); k.paint(H, at(box(0.02, 0.12, 0.44, 0.004), s * 1.775, 1.02, 2.93, 26)); k.metal(H, tube([[s * 1.12, 1.17, 2.5], [s * 1.12, 1.24, 2.62], [s * 1.12, 1.2, 2.84]], 0.009, 10, 6));
     // světlomet: konzola, kabel do trubky
     k.paint(H, at(box(0.08, 0.05, 0.1), s * 1.32, TOP + 0.02, 1.68)); k.metal(H, tube([[s * 1.32, TOP + 0.05, 1.62], [s * 1.36, TOP + 0.02, 1.5], [s * 1.36, TOP + 0.012, 1.3]], 0.011, 14, 6), C.dark); k.metal(H, at(cyl(0.014, 0.014, 0.12, 'z', 8), s * 1.36, TOP + 0.012, 1.28));
     // periskop v poklopu a jeho kryt
     k.paint(H, at(box(0.15, 0.09, 0.12, 0.012), s * 0.82 + s * 0.08, TOP + 0.13, 1.56, -8, s * -18)); k.add(H, 'glass', at(box(0.11, 0.045, 0.01), s * 0.9 - s * 0.02, TOP + 0.135, 1.623, -8, s * -18), '#20333a');
-    // vzduchový filtr: spony, víko, žebra; příruba hadice; objímky
-    for (const y of [1.06, 1.18, 1.46, 1.6]) k.metal(H, at(ring(0.202, 0.008, 'y', 28), s * 1.22, y, -3.32), '#4c4a3a'); k.metal(H, at(cyl(0.212, 0.206, 0.03, 'y', 28), s * 1.22, 1.625, -3.32), '#5c5945'); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.6; k.metal(H, at(box(0.03, 0.09, 0.016), s * 1.22 + Math.sin(a) * 0.212, 1.57, -3.32 + Math.cos(a) * 0.212, 0, a * D), '#8a8578'); }
-    k.paint(H, at(box(0.36, 0.05, 0.06), s * 1.22, 1.3, -3.13)); k.paint(H, at(box(0.36, 0.05, 0.06), s * 1.22, 1.5, -3.13)); k.metal(H, at(ring(0.066, 0.011, 'y', 18), s * 1.22, 1.68, -3.32), '#2c2b27'); k.paint(H, at(cyl(0.11, 0.1, 0.05, 'y', 22), s * 0.86, TOP + 0.025, -2.68)); k.boltRing(H, s * 0.86, TOP + 0.05, -2.68, 0.088, 6, 0.011);
-    for (let i = 1; i < 14; i++) { const t = i / 14, q = new THREE.CatmullRomCurve3([[1.22, 1.6, -3.32], [1.22, 1.84, -3.3], [1.16, 1.97, -3.1], [1.02, 1.95, -2.82], [0.86, 1.82, -2.68]].map(([a, b, c]) => new THREE.Vector3(a * s, b, c)), false, 'catmullrom', 0.2), p = q.getPointAt(t), g = ring(0.063, 0.006, 'z', 14); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), q.getTangentAt(t))); k.metal(H, g.translate(p.x, p.y, p.z), '#57523a'); }
-    // tlumič: plechový kryt s průduchy, víko a šrouby litého krytu
-    for (let i = 0; i < 9; i++) { const a = Math.PI + (i / 8 - 0.5) * 2.5; k.metal(H, at(box(0.052, 0.6, 0.007), s * 0.52 + Math.sin(a) * 0.17, 1.47, -3.3 + Math.cos(a) * 0.17, 0, a * D), i % 2 ? '#5f4636' : '#69503e'); } for (const y of [1.25, 1.47, 1.7]) k.metal(H, at(new THREE.TorusGeometry(0.174, 0.008, 6, 22, 2.6).rotateX(Math.PI / 2).rotateY(Math.PI - 0.27 + 0.0), s * 0.52, y, -3.3), '#463629'); k.metal(H, at(cyl(0.075, 0.07, 0.1, 'y', 18), s * 0.52, 1.79, -3.3), '#4b3527'); k.metal(H, at(cyl(0.062, 0.062, 0.012, 'y', 16), s * 0.52, 1.842, -3.3), '#0d0b0a'); k.paint(H, at(box(0.17, 0.012, 0.15), s * 0.52, 1.89, -3.36, -28)); k.metal(H, at(cyl(0.008, 0.008, 0.16, 'x', 6), s * 0.52, 1.872, -3.27));
-    for (const a of [-0.13, 0.13]) for (const b of [0.93, 1.13]) k.bolt(H, s * 0.52 + a, b, -3.412, [0, 0, -1], 0.017);
-    // mřížky chladičů: okraj víka s čepy, ventilátor pod mřížkou
-    for (const z of [-1.62, -2.46]) { k.metal(H, at(cyl(0.18, 0.18, 0.012, 'y', 24), s * 1.02, TOP + 0.012, z), '#0f0f0e'); for (let i = 0; i < 8; i++) k.metal(H, at(box(0.16, 0.008, 0.05), s * 1.02 + Math.sin(i * 0.785) * 0.1, TOP + 0.022, z + Math.cos(i * 0.785) * 0.1, 20, i * 45 + 90), '#4a4840'); for (const o of [-0.3, 0.3]) k.metal(H, at(cyl(0.014, 0.014, 0.12, 'x', 8), s * 1.02 + o, TOP + 0.045, z + 0.33)); }
-    groove(k, H, [s * 0.5, TOP + 0.001, -1.25], [s * 0.5, TOP + 0.001, -2.9]); groove(k, H, [s * 1.54, TOP + 0.001, -1.25], [s * 1.54, TOP + 0.001, -2.9]);
     // víčka nádrže, vody a zvedací jeřábek
     k.paint(H, at(cyl(0.085, 0.08, 0.035, 'y', 22), s * 0.6, TOP + 0.015, -1.22)); k.paint(H, at(box(0.13, 0.02, 0.022), s * 0.6, TOP + 0.043, -1.22)); k.boltRing(H, s * 0.6, TOP + 0.03, -1.22, 0.068, 6, 0.009);
     for (const z of [-1.1, 1.1]) { k.paint(H, at(cyl(0.05, 0.045, 0.05, 'y', 16), s * 1.48, TOP + 0.02, z)); k.metal(H, at(cyl(0.026, 0.026, 0.012, 'y', 12), s * 1.48, TOP + 0.044, z), '#111110'); }
@@ -85,13 +77,32 @@ function hullDetail(k, TOP, F) {
   for (const z of [1.1, 0.3, -0.5]) clip(k, H, -1.56, TOP, z, 0.13); for (let i = 1; i < 3; i++) k.metal(H, at(cyl(0.017, 0.017, 2.3, 'z', 8), -1.56 + i * 0.034, TOP + 0.03, 0.1 - i * 0.03), i % 2 ? '#77593a' : '#6b5136');
   // nářadí na čelní desce a na nose: lopata, kladivo, páčidlo
   { const y = 1.16, slope = 5.6; k.metal(H, at(cyl(0.017, 0.017, 0.9, 'x', 8), -0.05, y + 0.115, 2.16), C.wood); k.metal(H, at(box(0.28, 0.014, 0.2, 0.004), 0.52, y + 0.1, 2.16, slope), '#504e46'); k.metal(H, at(cyl(0.015, 0.018, 0.76, 'x', 8), 0.0, y + 0.085, 2.42), C.wood); k.metal(H, at(box(0.07, 0.07, 0.17, 0.01), -0.38, y + 0.08, 2.42, slope), '#4a4942'); for (const x of [-0.3, 0.2]) { clip(k, H, x, y + 0.07, 2.16, 0.03, 90); clip(k, H, x + 0.05, y + 0.045, 2.42, 0.03, 90); } }
-  k.spareLinks(H, 0, 0.985, 3.05, 1, 0.7, { rx: -20 }); for (const x of [-0.48, 0.48]) k.spareLinks(H, x, 0.985, 3.05, 1, 0.2, { rx: -20 }); k.metal(H, at(box(1.3, 0.03, 0.03), 0, 1.08, 3.0, -20), STRAP);
-  for (let i = 0; i < 14; i++) k.bolt(H, (i / 13 - 0.5) * 1.75, 1.17, 2.86, [0, 1, 0.1], 0.016); for (let i = 0; i < 12; i++) k.bolt(H, (i / 11 - 0.5) * 1.75, 0.78, 2.98, [0, 0.2, 1], 0.017);
   // průzor řidiče: horní a dolní posuvný štít ve vodítkách, dva otvory pro periskop, rám kulometu
   { const x = 0.72, z = F + 0.12; k.paint(H, at(box(0.56, 0.1, 0.035, 0.008), x, 1.585, z + 0.012)); k.paint(H, at(box(0.56, 0.1, 0.035, 0.008), x, 1.438, z + 0.012)); for (const e of [-1, 1]) { k.paint(H, at(box(0.05, 0.3, 0.045, 0.008), x + e * 0.31, 1.51, z + 0.008)); for (const y of [1.41, 1.51, 1.61]) k.bolt(H, x + e * 0.31, y, z + 0.03, [0, 0, 1], 0.013); k.metal(H, at(cyl(0.017, 0.017, 0.02, 'z', 12), x + e * 0.055, 1.715, F + 0.035), '#070707'); k.paint(H, at(ring(0.022, 0.006, 'z', 14), x + e * 0.055, 1.715, F + 0.045)); } k.add(H, 'glass', at(box(0.42, 0.026, 0.008), x, 1.51, z + 0.022), '#1b3034'); k.paint(H, at(box(0.84, 0.022, 0.06), x, 1.69, F + 0.05)); }
   // strop: větrák, výztuha před věží, antény, světlo do kolony
   k.paint(H, at(cyl(0.14, 0.14, 0.02, 'y', 26), 0, TOP + 0.005, 1.52)); k.paint(H, at(new THREE.SphereGeometry(0.12, 22, 8, 0, 6.2832, 0, 1.3).scale(1, 0.5, 1), 0, TOP + 0.02, 1.52)); k.boltRing(H, 0, TOP + 0.012, 1.52, 0.13, 8, 0.01); k.paint(H, at(box(1.5, 0.035, 0.045, 0.01), 0, TOP + 0.012, 1.18));
   k.paint(H, at(new THREE.SphereGeometry(0.07, 18, 9, 0, 6.2832, 0, 1.5708).scale(1, 0.7, 1.5), 1.55, 1.24, 2.35)); k.add(H, 'glass', at(box(0.09, 0.014, 0.01), 1.55, 1.255, 2.45), '#e0d6b4'); k.metal(H, at(cyl(0.013, 0.013, 0.09, 'y', 8), 1.55, 1.2, 2.34));
+}
+export function chassisDetail(k, TOP, filters = true) {
+  k.both((s) => {
+    for (let i = 0; i < 4; i++) { const z0 = 1.95 - i * 1.4; for (let j = 0; j < 6; j++) k.bolt(H, s * 1.785, 1.13, z0 + (j / 5 - 0.5) * 1.22, [s, 0, 0], 0.014); k.paint(H, at(box(0.008, 0.02, 1.3), s * 1.787, 0.93, z0)); }
+    // oko pro vlečení s třmenem
+    k.metal(H, at(cyl(0.062, 0.062, 0.104, 'x', 20), s * 1.0, 0.83, 3.13), '#0c0c0b'); k.metal(H, at(cyl(0.032, 0.032, 0.26, 'x', 12), s * 1.0, 0.83, 3.13), '#77736a'); k.metal(H, at(cyl(0.05, 0.05, 0.03, 'x', 6), s * 1.14, 0.83, 3.13), '#5a574e'); k.metal(H, at(new THREE.TorusGeometry(0.1, 0.03, 9, 22, Math.PI), s * 1.0, 0.82, 3.16, 90, 0, 180), '#5d594f');
+    // sklopné přední blatníky
+    for (const o of [-0.26, 0, 0.26]) k.metal(H, at(cyl(0.016, 0.016, 0.16, 'x', 9), s * 1.42 + o, 1.168, 2.765)); k.paint(H, at(box(0.02, 0.12, 0.44, 0.004), s * 1.775, 1.02, 2.93, 26)); k.metal(H, tube([[s * 1.12, 1.17, 2.5], [s * 1.12, 1.24, 2.62], [s * 1.12, 1.2, 2.84]], 0.009, 10, 6));
+    // vzduchový filtr: spony, víko, žebra; příruba hadice; objímky
+    if (filters) { for (const y of [1.06, 1.18, 1.46, 1.6]) k.metal(H, at(ring(0.202, 0.008, 'y', 28), s * 1.22, y, -3.32), '#4c4a3a'); k.metal(H, at(cyl(0.212, 0.206, 0.03, 'y', 28), s * 1.22, 1.625, -3.32), '#5c5945'); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.6; k.metal(H, at(box(0.03, 0.09, 0.016), s * 1.22 + Math.sin(a) * 0.212, 1.57, -3.32 + Math.cos(a) * 0.212, 0, a * D), '#8a8578'); } }
+    if (filters) { k.paint(H, at(box(0.36, 0.05, 0.06), s * 1.22, 1.3, -3.13)); k.paint(H, at(box(0.36, 0.05, 0.06), s * 1.22, 1.5, -3.13)); k.metal(H, at(ring(0.066, 0.011, 'y', 18), s * 1.22, 1.68, -3.32), '#2c2b27'); k.paint(H, at(cyl(0.11, 0.1, 0.05, 'y', 22), s * 0.86, TOP + 0.025, -2.68)); k.boltRing(H, s * 0.86, TOP + 0.05, -2.68, 0.088, 6, 0.011); }
+    if (filters) { for (let i = 1; i < 14; i++) { const t = i / 14, q = new THREE.CatmullRomCurve3([[1.22, 1.6, -3.32], [1.22, 1.84, -3.3], [1.16, 1.97, -3.1], [1.02, 1.95, -2.82], [0.86, 1.82, -2.68]].map(([a, b, c]) => new THREE.Vector3(a * s, b, c)), false, 'catmullrom', 0.2), p = q.getPointAt(t), g = ring(0.063, 0.006, 'z', 14); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), q.getTangentAt(t))); k.metal(H, g.translate(p.x, p.y, p.z), '#57523a'); } }
+    // tlumič: plechový kryt s průduchy, víko a šrouby litého krytu
+    for (let i = 0; i < 9; i++) { const a = Math.PI + (i / 8 - 0.5) * 2.5; k.metal(H, at(box(0.052, 0.6, 0.007), s * 0.52 + Math.sin(a) * 0.17, 1.47, -3.3 + Math.cos(a) * 0.17, 0, a * D), i % 2 ? '#5f4636' : '#69503e'); } for (const y of [1.25, 1.47, 1.7]) k.metal(H, at(new THREE.TorusGeometry(0.174, 0.008, 6, 22, 2.6).rotateX(Math.PI / 2).rotateY(Math.PI - 0.27 + 0.0), s * 0.52, y, -3.3), '#463629'); k.metal(H, at(cyl(0.075, 0.07, 0.1, 'y', 18), s * 0.52, 1.79, -3.3), '#4b3527'); k.metal(H, at(cyl(0.062, 0.062, 0.012, 'y', 16), s * 0.52, 1.842, -3.3), '#0d0b0a'); k.paint(H, at(box(0.17, 0.012, 0.15), s * 0.52, 1.89, -3.36, -28)); k.metal(H, at(cyl(0.008, 0.008, 0.16, 'x', 6), s * 0.52, 1.872, -3.27));
+    for (const a of [-0.13, 0.13]) for (const b of [0.93, 1.13]) k.bolt(H, s * 0.52 + a, b, -3.412, [0, 0, -1], 0.017);
+    // mřížky chladičů: okraj víka s čepy, ventilátor pod mřížkou
+    for (const z of [-1.62, -2.46]) { k.metal(H, at(cyl(0.18, 0.18, 0.012, 'y', 24), s * 1.02, TOP + 0.012, z), '#0f0f0e'); for (let i = 0; i < 8; i++) k.metal(H, at(box(0.16, 0.008, 0.05), s * 1.02 + Math.sin(i * 0.785) * 0.1, TOP + 0.022, z + Math.cos(i * 0.785) * 0.1, 20, i * 45 + 90), '#4a4840'); for (const o of [-0.3, 0.3]) k.metal(H, at(cyl(0.014, 0.014, 0.12, 'x', 8), s * 1.02 + o, TOP + 0.045, z + 0.33)); }
+    groove(k, H, [s * 0.5, TOP + 0.001, -1.25], [s * 0.5, TOP + 0.001, -2.9]); groove(k, H, [s * 1.54, TOP + 0.001, -1.25], [s * 1.54, TOP + 0.001, -2.9]);
+  });
+  k.spareLinks(H, 0, 0.985, 3.05, 1, 0.7, { rx: -20 }); for (const x of [-0.48, 0.48]) k.spareLinks(H, x, 0.985, 3.05, 1, 0.2, { rx: -20 }); k.metal(H, at(box(1.3, 0.03, 0.03), 0, 1.08, 3.0, -20), STRAP);
+  for (let i = 0; i < 14; i++) k.bolt(H, (i / 13 - 0.5) * 1.75, 1.17, 2.86, [0, 1, 0.1], 0.016); for (let i = 0; i < 12; i++) k.bolt(H, (i / 11 - 0.5) * 1.75, 0.78, 2.98, [0, 0.2, 1], 0.017);
   // motorová paluba: víko s větracími hříbky, panty, madla, spáry
   for (const x of [-0.2, 0.2]) { k.paint(H, at(cyl(0.12, 0.12, 0.03, 'y', 24), x, TOP + 0.045, -2.05)); k.metal(H, at(cyl(0.09, 0.09, 0.03, 'y', 20), x, TOP + 0.07, -2.05), '#171715'); k.paint(H, at(new THREE.SphereGeometry(0.135, 24, 8, 0, 6.2832, 0, 1.2).scale(1, 0.42, 1), x, TOP + 0.065, -2.05)); }
   for (const x of [-0.28, 0.28]) { k.metal(H, at(cyl(0.016, 0.016, 0.16, 'x', 9), x, TOP + 0.035, -1.63)); k.paint(H, at(box(0.12, 0.012, 0.12), x, TOP + 0.043, -1.7)); k.metal(H, tube([[x - 0.06, TOP + 0.036, -2.38], [x - 0.06, TOP + 0.075, -2.38], [x + 0.06, TOP + 0.075, -2.38], [x + 0.06, TOP + 0.036, -2.38]], 0.009, 14, 6)); } for (let i = 0; i < 7; i++) for (const e of [-1, 1]) k.bolt(H, e * 0.4, TOP + 0.035, -1.7 - i * 0.117, [0, 1, 0], 0.012);

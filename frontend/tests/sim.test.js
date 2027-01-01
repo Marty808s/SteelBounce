@@ -43,7 +43,7 @@ test('věž míří nezávisle na korbě a střela zasáhne cíl', () => {
 });
 
 test('dělostřelectvo trefí bod obloukem, stíhač bez věže má omezený odměr', () => {
-  for (const cfg of TANKS.filter((c) => c.gun.arc)) for (const d of [70, 180, 330]) {
+  for (const cfg of TANKS.filter((c) => c.gun.arc)) for (const d of [70, 180, Math.min(330, cfg.gun.maxRange - 5)]) {
     const t = new TankSim('x', cfg); t.spawn(0, 0, 0, flatWorld); const aim = new Vector3(4, 0, d);
     drive(t, { aim }, 8); assert.ok(t.aimError < 0.004, `${cfg.id} ${t.aimError}`);
     const p = t.gunPivot(), v = t.gunDirection().multiplyScalar(t.shellSpeed); let top = 0;

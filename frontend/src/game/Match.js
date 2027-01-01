@@ -253,7 +253,7 @@ export class Match {
         if (!soft && b.h.cos < 0.36 && g.penetration < b.h.armor * 3) ev.result = 'ricochet';
         else if (pen < effective && soft) { // tříštivá vybuchne na povrchu; tlustý pancíř ji pohltí
           ev.result = 'he';
-          ev.damage = friendly ? 0 : this.#hurt(t, shooter, g.damage * 0.4 * Math.min(1, 60 / (b.h.armor + 15)));
+          ev.damage = friendly ? 0 : this.#hurt(t, shooter, g.damage * Math.max(0.4 * Math.min(1, 60 / (b.h.armor + 15)), g.blast ? 0.6 * Math.min(1, 60 / (t.config.armor.hull.side + 15)) : 0)); // obří granát ublíží i přes tlusté čelo, jinak by víc bolelo minout o metr
         } else if (pen < effective) ev.result = 'bounce';
         else {
           ev.result = 'pen';

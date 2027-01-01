@@ -50,6 +50,7 @@ export const sturmwind = { paint: { seed: 331, style: 'blob', colors: SAND, mud:
 } };
 
 export { eber } from './eber.js';
+export { grobian } from './grobian.js';
 const tube2 = (p, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map((q) => new THREE.Vector3(...q))), 10, r, 8);
 
 export const donner = { paint: { seed: 351, style: 'blob', colors: SAND, mud: '#6b5840' }, build(k) {

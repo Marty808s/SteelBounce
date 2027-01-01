@@ -6,6 +6,7 @@ import { MAPS } from '../src/environment/maps/index.js';
 import { buildMapData } from '../src/environment/MapData.js';
 import { Match, TICK } from '../src/game/Match.js';
 import { TankSim, makeCommand } from '../src/tank/TankSim.js';
+import { applyUpgrades } from '../src/progress/upgrades.js';
 import { TANKS, getTank } from '../src/tank/TankRegistry.js';
 import { hitChance } from '../src/game/hitChance.js';
 import { Hud } from '../src/ui/Hud.js';
@@ -50,4 +51,23 @@ test('základna: poslední soupeř ji přijede bránit, ať číhá, nebo je to 
 });
 test('kouř: značka soupeře za clonou zmizí hned, bez kouře vydrží pět vteřin', () => {
   const { m, p, t } = duel('boure', 'dogge', 60), see = (age) => Hud.prototype.isSpotted.call({ match: m, spotted: new Map([[t.id, m.time - age]]) }, t); m.time = 30; assert.ok(see(3)); assert.ok(!see(6)); m.addSmoke({ id: t.id, pos: t.pos.clone(), yaw: t.yaw }); m.time += 3; assert.ok(!see(3)); assert.ok(see(0.3)); assert.ok(p.alive && getTank('boure'));
+});
+test('Grobian: nejdelší nabíjení, krátký dostřel i rovně a výbuch, který ublíží i těžkému tanku', () => {
+  const c = getTank('grobian'); assert.equal(c.tier, 7); assert.equal(c.parent, 'gewitter'); for (const t of TANKS) if (t !== c) { assert.ok(t.gun.reload < c.gun.reload * 0.8, t.id); if (t.gun.splash) assert.ok(t.gun.splash < c.gun.splash * 0.7 && t.gun.maxRange > c.gun.maxRange, t.id); }
+  for (const flat of [true, false]) { // míří na 320 m, ale tam nedohodí
+    const t = new TankSim('x', c); t.spawn(0, 0, 0, open); for (let i = 0; i < 8 / TICK; i++) t.step(TICK, { ...makeCommand(), aim: new Vector3(0, 0, 320), flat }, open); const p = t.gunPivot(), v = t.gunDirection().multiplyScalar(t.shellSpeed); while (p.y > 0) { v.y -= t.shellGravity / 2000; p.addScaledVector(v, 1 / 2000); } assert.ok(p.z > 190 && p.z < 220, `${flat ? 'rovně' : 'obloukem'} dopadne na ${p.z} m`);
+  }
+  for (const foe of ['donner', 'utes', 'hradba', 'titan', 'sovereign']) for (const yaw of [Math.PI, Math.PI / 2]) for (const near of [0, 5]) { // přímý zásah i dopad vedle
+    const { m, p, t } = duel('grobian', foe, near ? 90 : 55, yaw); p.config = applyUpgrades(p.config, { gun: 3 }); m.world.collision = { query() {}, raycast: (o, d, L) => (d.y < 0 && o.y + d.y * L < 0 ? { type: 'ground', t: -o.y / d.y, normal: new Vector3(0, 1, 0) } : { type: null }) }; const cmd = { ...makeCommand(), flat: !near, aim: new Vector3(near ? t.config.dims.length * 0.35 + near : 0, near ? 0 : 1.2, 0) }; run(m, cmd, 8); let hurt = 0; for (let k = 0; k < 6; k++) { t.hp = t.maxHp; p.reload = 0; m.step(new Map([['player', { ...cmd, fire: true }]])); run(m, cmd, 3); assert.ok(t.alive, `${foe} padl jednou ranou`); if (t.hp < t.maxHp * 0.95) hurt++; } assert.ok(hurt >= 5, `${foe} ${yaw.toFixed(1)} vedle o ${near}: ublížilo ${hurt} z 6`);
+  }
+});
+test('Grobian řízený počítačem dojede na dostřel a střílí', () => {
+  let shots = 0, hurt = 0; for (let k = 0; k < 4; k++) {
+    const m = new Match({ map: buildMapData(MAPS[k]), humans: [{ id: 'player', tank: 'donner' }], enemies: 1, mode: 'destroy', seed: 80 + k }); m.despawn(m.bots[0].tank); m.reinforce({ tank: 'grobian' }); const e = m.bots.at(-1).tank, p = m.player; p.hp = p.maxHp = 1e6; assert.equal(e.config.id, 'grobian');
+    for (let T = 0; T < 200 && m.state === 'running'; T += 1 / 60) { m.step(new Map(), 1 / 60); for (const q of m.drain()) if (q.type === 'shot' && q.id === e.id) { assert.ok(e.pos.distanceTo(p.pos) <= 215, `střílí na ${e.pos.distanceTo(p.pos)} m`); shots++; } } if (p.hp < 1e6) hurt++;
+  } assert.ok(shots >= 8 && hurt >= 3, `výstřelů ${shots}, zasáhl ve ${hurt} ze 4 bitev`);
+});
+test('Condor: navazuje na Mavericka, je přesný a z hřebene skloní dělo hluboko dolů', () => {
+  const c = getTank('condor'), same = TANKS.filter((t) => t.tier === 7 && !t.gun.arc); assert.equal(c.tier, 7); assert.equal(c.parent, 'maverick'); assert.ok(same.filter((t) => t.gun.dispersion < c.gun.dispersion).length <= 1); for (const t of same) assert.ok(t.gun.minPitch >= c.gun.minPitch, t.id);
+  const t = new TankSim('x', c); t.spawn(0, 0, 0, open); for (let i = 0; i < 8 / TICK; i++) t.step(TICK, { ...makeCommand(), aim: new Vector3(0, -8, 60) }, open); assert.ok(t.aimError < 0.004 && t.gunPitch < -0.15, `náměr ${t.gunPitch}`);
 });

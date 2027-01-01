@@ -27,6 +27,7 @@ proto všechny modely vznikly jako vlastní procedurální kód.
 | JPz 44 Lanze | projekt Steel Bounce | `src/tank/models/nemecko.js` | vlastní dílo projektu | bez omezení |
 | GW 21 Hagel | projekt Steel Bounce | `src/tank/models/nemecko.js` | vlastní dílo projektu | bez omezení |
 | GW 43 Gewitter | projekt Steel Bounce | `src/tank/models/nemecko.js` | vlastní dílo projektu | bez omezení |
+| GW 38 Grobian | projekt Steel Bounce | `src/tank/models/grobian.js` | vlastní dílo projektu | bez omezení |
 | LT-17 Zajac | projekt Steel Bounce | `src/tank/models/sssr.js` | vlastní dílo projektu | bez omezení |
 | LT-33 Veter | projekt Steel Bounce | `src/tank/models/sssr.js` | vlastní dílo projektu | bez omezení |
 | ST-36 Volk | projekt Steel Bounce | `src/tank/models/sssr.js` | vlastní dílo projektu | bez omezení |
@@ -42,6 +43,7 @@ proto všechny modely vznikly jako vlastní procedurální kód.
 | UT-22 Coyote | projekt Steel Bounce | `src/tank/models/usa.js` | vlastní dílo projektu | bez omezení |
 | UT-28 Moose | projekt Steel Bounce | `src/tank/models/usa.js` | vlastní dílo projektu | bez omezení |
 | UT-43 Maverick | projekt Steel Bounce | `src/tank/models/usa.js` | vlastní dílo projektu | bez omezení |
+| UT-66 Condor | projekt Steel Bounce | `src/tank/models/condor.js` | vlastní dílo projektu | bez omezení |
 | UT-47 Kodiak | projekt Steel Bounce | `src/tank/models/usa.js` | vlastní dílo projektu | bez omezení |
 | UT-63 Titan | projekt Steel Bounce | `src/tank/models/usa.js` | vlastní dílo projektu | bez omezení |
 | UD-17 Rattler | projekt Steel Bounce | `src/tank/models/usa.js` | vlastní dílo projektu | bez omezení |
@@ -69,7 +71,7 @@ proto všechny modely vznikly jako vlastní procedurální kód.
 | Zvuky (výstřely, motory, zásahy, příroda, znělky) | projekt Steel Bounce | `src/assets/audio/`, `tools/make-sounds.py` | vlastní syntéza, žádné cizí nahrávky | bez omezení |
 | Led, sníh a sněžení | projekt Steel Bounce | `src/environment/Terrain.js`, `Snowfall.js`, `src/utils/snow.js` | vlastní dílo projektu | bez omezení |
 
-Tanky jsou smyšlené. Vycházejí z konstrukčního stylu dané země, ale nezobrazují konkrétní skutečné vozidlo.
+Tanky jsou smyšlené. Jsou volně inspirované historickými stroji, názvy a parametry jsou smyšlené.
 
 ## Textury a zvuky
 
@@ -91,7 +93,7 @@ Plné texty licencí jsou v `src/assets/licence.txt` a hráč je najde ve hře v
 
 ## Názvy
 
-Označení tanků jsou vymyšlená a nemají kopírovat skutečná vozidla. Přezdívky jsou běžná slova (zvířata, počasí, předměty).
+Označení tanků jsou smyšlená a neodpovídají názvům historických strojů, kterými jsou tanky volně inspirované. Přezdívky jsou běžná slova (zvířata, počasí, předměty).
 
 ## Šablona pro stažený model
 

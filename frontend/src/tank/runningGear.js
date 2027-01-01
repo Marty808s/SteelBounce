@@ -77,8 +77,8 @@ export function linkGeometry(w, pitch, style) {
   const P = [], p = (g, c = C.track) => P.push(tint(g, c));
   p(box(w, 0.035, pitch * 0.86, 0.008)); p(at(cyl(0.018, 0.018, w * 1.02, 'x', 5, true), 0, 0, pitch / 2), '#2c2824');
   if (['boure', 'lancer', 'kestrel', 'volk', 'sokol', 'sekira', 'zajac'].includes(style)) { p(at(box(w * 0.96, 0.03, 0.035, 0.008), 0, -0.028, 0), '#57504a'); for (const x of [-0.3, 0, 0.3]) p(at(box(0.035, 0.028, pitch * 0.7, 0.008), x * w, -0.026, 0), '#57504a'); }
-  else if (['hradba', 'eber', 'donner', 'sturmwind', 'lanze', 'medved', 'utes', 'vulkan', 'warden', 'bulwark', 'sovereign', 'leviathan', 'koloss', 'taran', 'bivoj', 'dreadnought', 'buran', 'frettchen'].includes(style)) { p(at(box(w * 0.98, 0.045, 0.03, 0.008), 0, -0.035, pitch * 0.2), '#57504a'); p(at(box(w * 0.98, 0.03, 0.03, 0.008), 0, -0.03, -pitch * 0.22), '#57504a'); }
-  else if (['kladivo', 'cricket', 'coyote', 'bison', 'maverick', 'kodiak', 'titan', 'rattler', 'viper', 'thunder', 'avalanche', 'snapper'].includes(style)) for (const x of [-0.25, 0.25]) p(at(box(w * 0.42, 0.045, pitch * 0.62, 0.012), x * w, -0.032, 0), '#262422');
+  else if (['hradba', 'eber', 'grobian', 'donner', 'sturmwind', 'lanze', 'medved', 'utes', 'vulkan', 'warden', 'bulwark', 'sovereign', 'leviathan', 'koloss', 'taran', 'bivoj', 'dreadnought', 'buran', 'frettchen'].includes(style)) { p(at(box(w * 0.98, 0.045, 0.03, 0.008), 0, -0.035, pitch * 0.2), '#57504a'); p(at(box(w * 0.98, 0.03, 0.03, 0.008), 0, -0.03, -pitch * 0.22), '#57504a'); }
+  else if (['kladivo', 'cricket', 'coyote', 'bison', 'maverick', 'condor', 'kodiak', 'titan', 'rattler', 'viper', 'thunder', 'avalanche', 'snapper'].includes(style)) for (const x of [-0.25, 0.25]) p(at(box(w * 0.42, 0.045, pitch * 0.62, 0.012), x * w, -0.032, 0), '#262422');
   else { p(at(box(w * 0.94, 0.04, 0.026, 0.006), 0, -0.032, 0), '#57504a'); }
   p(at(box(0.04, 0.085, pitch * 0.4, 0.012), 0, 0.055, 0), '#4c453e');
   return mergeGeometries(P);
